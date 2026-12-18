@@ -1,0 +1,30 @@
+{
+  "$schema": "https://supabase.com/schemas/config/v1.json",
+  "project_id": "moru-chat",
+  "api": { "enabled": true, "port": 54321, "schemas": ["public"] },
+  "db": { "port": 54322, "shadow_port": 54320, "major_version": 17, "seed": { "enabled": false } },
+  "auth": {
+    "enabled": true,
+    "site_url": "http://127.0.0.1:4192",
+    "additional_redirect_urls": ["http://127.0.0.1:4187", "http://127.0.0.1:5174", "http://localhost:5174"],
+    "minimum_password_length": 8,
+    "email": {
+      "enabled": true,
+      "enable_confirmations": true,
+      "otp_length": 6,
+      "otp_expiry": 600,
+      "max_frequency": "1m",
+      "template": {
+        "confirmation": {
+          "subject": "모루 회원가입 인증번호",
+          "content_path": "./supabase/templates/confirmation.html"
+        }
+      }
+    }
+  },
+  "local_smtp": { "enabled": true, "port": 54324 },
+  "analytics": { "enabled": false },
+  "studio": { "enabled": false },
+  "storage": { "enabled": false },
+  "edge_runtime": { "enabled": false }
+}

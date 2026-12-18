@@ -1,0 +1,86 @@
+import type { IncomingMessage, ServerResponse } from 'node:http'
+import { createClient } from '@supabase/supabase-js'
+import { BadInput, createAlertStore } from './alert-store.ts'
+import { refreshNotices } from './refresh-notices.ts'
+import type { Corpus } from '../src/chat/types.ts'
+
+export function createAlerts(env: Record<string,string>, file: string, read: () => Corpus) {
+  const { MORU_SUPABASE_URL: url, MORU_PUBLISHABLE_KEY: key, MORU_DATABASE_URL: connection } = env
+  if (!url || !key || !connection) return
+  const emailMode = env.MORU_EMAIL_MODE || (new URL(url).hostname === '127.0.0.1' ? 'code' : 'link')
+  if (!['link','team-link','code'].includes(emailMode)) throw Error('MORU_EMAIL_MODE 설정을 확인하세요.')
+  if (!key.startsWith('sb_publishable_')) throw Error('MORU_PUBLISHABLE_KEY에는 Supabase 공개 키만 사용할 수 있습니다.')
+  const auth = createClient(url, key, {auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } }).auth
+  const store = createAlertStore(connection)
+  let synced: Corpus | undefined
+  let syncing: Promise<void> | undefined
+  const sync = () => {
+    const corpus = read()
+    if (synced === corpus) return
+    syncing ??= store.sync(corpus.docs).then(() => { synced = corpus }).finally(() => { syncing = undefined })
+    return syncing
+  }
+  let collecting = false
+  async function refresh() {
+    if (collecting) return
+    collecting = true
+    try {
+      await sync()
+      const tracked = await store.tracked()
+      if (tracked.size || await store.hasPreferences()) await refreshNotices(file, read, tracked)
+      await sync()
+      await store.remind()
+    } catch { console.warn('모루 공지 갱신 실패. 다음 주기에 다시 시도합니다.') }
+    finally { collecting = false }
+  }
+  const interval = Number(env.MORU_REFRESH_MINUTES ?? 30)
+  const timer = env.CHAT_OFFLINE !== '1' && interval >= 10
+    ? setInterval(refresh, interval * 60000).unref() : undefined
+  sync()?.catch(() => console.warn('모루 DB 연결 또는 마이그레이션을 확인하세요.'))
+
+  async function currentUser(req: IncomingMessage) {
+    const token = req.headers.authorization?.match(/^Bearer ([^\s]+)$/)?.[1]
+    if (!token) return null
+    const { data: { user }, error } = await auth.getUser(token)
+    return error ? null : user
+  }
+
+  async function remember(req: IncomingMessage, question: string, answer: string) {
+    const user = await currentUser(req)
+    return user ? store.remember(user.id, question, answer) : false
+  }
+
+  async function handle(req: IncomingMessage, res: ServerResponse) {
+    const reply = (data: unknown, status = 200) => {
+      res.writeHead(status, { 'Content-Type':'application/json; charset=utf-8', 'Cache-Control':'no-store' })
+      res.end(JSON.stringify(data))
+    }
+    if (req.method === 'GET' && req.url === '/config') return reply({ url, key, google: env.MORU_GOOGLE === '1', emailMode })
+    const history = req.method === 'GET' && req.url === '/history'
+    if (!history && (req.url !== '/' || !['GET','POST'].includes(req.method ?? ''))) return reply({}, 404)
+    const user = await currentUser(req)
+    if (!user) return reply({}, 401)
+    if (history) return reply(await store.history(user.id))
+    await sync()
+    if (req.method === 'POST') {
+      if (req.headers['content-type'] !== 'application/json' ||
+          !['http://' + req.headers.host,'https://' + req.headers.host].includes(req.headers.origin ?? '')) return reply({}, 403)
+      let body = ''
+      req.setEncoding('utf8')
+      for await (const chunk of req) {
+        body += chunk
+        if (body.length > 4096) return reply({}, 413)
+      }
+      try {
+        const data = JSON.parse(body)
+        if (!data || typeof data !== 'object') throw new BadInput()
+        await store.change(user.id, data)
+      } catch (e) {
+        if (e instanceof SyntaxError || e instanceof BadInput) return reply({ error: '항목을 다시 확인해 주세요.' }, 400)
+        throw e
+      }
+    }
+    reply(await store.dashboard(user.id, user.email ?? '모루 회원'))
+  }
+  return { handle, remember, close() { clearInterval(timer); void store.close() } }
+}

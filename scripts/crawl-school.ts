@@ -2,9 +2,9 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import type { Corpus, Doc } from '../src/chat/types.ts'
 
-const SITE = 'https://www.joongbu.ac.kr'
+export const SITE = 'https://www.joongbu.ac.kr'
 const UA = 'Mozilla/5.0 (compatible; campus-contact-bot/0.1)'
-const BOARDS = [
+export const BOARDS = [
   { name: '학사공지', mid: 'a10301000000', bid: '0007' },
   { name: '장학공지', mid: 'a10302000000', bid: '0008' },
   { name: '비교과공지', mid: 'a10303000000', bid: '0009' },
@@ -81,7 +81,7 @@ export function parseMenu(html: string) {
   }
 }
 
-async function get(path: string) {
+export async function get(path: string) {
   await new Promise(resolve => setTimeout(resolve, 1000))
   const res = await fetch(SITE + path, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(20000) })
   if (!res.ok) throw Error(`${res.status} ${path}`)

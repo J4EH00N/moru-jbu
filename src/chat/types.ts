@@ -43,7 +43,11 @@ export type TopicReply =
   | { state: 'ambiguous'; options: { id: string; label: string }[] }
   | { state: 'none' }
 
+export type PreviousTurn = { question: string; url: string; topic?: string }
+
 export type ChatReply = {
+  historyFailed?: boolean
+  generated?: boolean
   prompts?: string[]
   inquiry?: string
   crisis: Contact[] | null

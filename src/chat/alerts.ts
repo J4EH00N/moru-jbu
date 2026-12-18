@@ -1,0 +1,38 @@
+export const groups = ['재학생', '복학생', '편입생', '신입생', '휴학생', '졸업예정자'] as const
+export type Group = typeof groups[number] | ''
+export function questionGroup(text: string): Group {
+  return groups.find(group => text.includes(group)) ?? ''
+}
+
+export const lastCohort = new Date(Date.now() + 9 * 3600000).getUTCFullYear() + 1
+export function isCohort(year: unknown): year is number {
+  return typeof year === 'number' && Number.isInteger(year) && year >= 2000 && year <= lastCohort
+}
+export const campuses = ['고양창의캠퍼스', '충청국제캠퍼스'] as const
+export const grades = ['1', '2', '3', '4']
+export const interests = ['장학금', '기숙사', '수강신청', '취업', '비교과', '졸업'] as const
+export type Interest = typeof interests[number]
+export type Profile = {
+  major: string; grade: string; group: Group; cohort: number | null
+  campus: typeof campuses[number] | ''; interests: Interest[]; historyEnabled: boolean
+}
+export const emptyProfile: Profile = {
+  major:'', grade:'', group:'', cohort:null, campus:'', interests:[], historyEnabled:false,
+}
+export type Recommendation = { url: string; title: string; date: string; reasons: string[] }
+export type HistoryItem = { id: number; question: string; answer: string; created: number }
+export type Subscription = {
+  id: number; url: string; title: string; groupName: Group; watching: boolean
+  deadline: string; manual: boolean; latestUrl: string
+}
+export type Alert = {
+  id: number; title: string; url: string; summary: string; created: number; seen: boolean
+}
+export type Dashboard = {
+  user?: Profile & { name: string; configured: boolean }
+  recommendations: Recommendation[]
+  subscriptions: Subscription[]
+  alerts: Alert[]
+}
+export const todayKst = (now = Date.now()) => new Date(now + 9 * 3600000).toISOString().slice(0, 10)
+export const daysLeft = (day: string, now = Date.now()) => (Date.parse(day) - Date.parse(todayKst(now))) / 86400000

@@ -2,11 +2,24 @@ import { defineConfig, loadEnv, type PreviewServer, type ViteDevServer } from 'v
 import { resolve } from 'node:path'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
+import { createLocalModel } from './server/local-model.ts'
 import { createChatRoute } from './server/chat.ts'
+import { corpusReader } from './server/corpus.ts'
+import { createAlerts } from './server/alerts.ts'
 
 function attachChatApi(server: ViteDevServer | PreviewServer) {
-  const env = loadEnv(server.config.mode, server.config.root, ['CHAT_'])
-  const chat = createChatRoute(resolve(server.config.root, env.CHAT_CORPUS || 'server/chat/corpus.json'), env.CHAT_OFFLINE === '1' ? null : undefined)
+  const env = loadEnv(server.config.mode, server.config.root, ['CHAT_', 'MORU_'])
+  const offline = env.CHAT_OFFLINE === '1'
+  const model = offline || env.CHAT_LLM === '0' ? undefined : createLocalModel()
+  const file = resolve(server.config.root, env.CHAT_CORPUS || 'server/chat/corpus.json')
+  const read = corpusReader(file)
+  const alerts = createAlerts(env, file, read)
+  const chat = createChatRoute(read, offline ? null : undefined, model, alerts?.remember)
+  server.httpServer?.once('close', () => alerts?.close())
+  server.middlewares.use('/api/alerts', (req, res) => {
+    if (!alerts) return res.writeHead(503).end()
+    alerts.handle(req, res).catch(() => res.writeHead(503).end())
+  })
   server.middlewares.use('/api/chat',(req,res)=>{
     chat(req,res).catch(()=>res.writeHead(500).end())
   })

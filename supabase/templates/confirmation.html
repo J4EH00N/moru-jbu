@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>모루 회원가입 인증번호</title>
+</head>
+<body style="margin:0;background:#f4f6fc;color:#182033;font-family:'Apple SD Gothic Neo','Malgun Gothic',sans-serif">
+  <div style="max-width:440px;margin:auto;padding:32px 16px">
+    <div style="padding:32px 26px;background:white;border-radius:22px">
+      <div style="font:700 27px Arial,sans-serif;letter-spacing:-1px;color:#224dd9">moru</div>
+      <h1 style="font-size:22px;letter-spacing:-.8px;margin:26px 0 12px">이메일을 인증해 주세요</h1>
+      <p style="font-size:15px;line-height:1.7;margin:0">모루 회원가입 화면에 아래 번호를 입력해 주세요.<br>인증번호는 <strong>10분</strong> 동안 사용할 수 있어요.</p>
+      <div style="margin:22px 0;padding:20px 0;text-align:center;font:700 32px Arial,sans-serif;letter-spacing:7px;background:#edf3ff;color:#214bce;border-radius:14px">{{ .Token }}</div>
+      <p style="font-size:13px;color:#596781;line-height:1.7;margin:0">인증번호는 다른 사람에게 알려주지 마세요.<br>직접 가입을 요청하지 않았다면 이 메일을 무시해 주세요.</p>
+    </div>
+  </div>
+</body>
+</html>

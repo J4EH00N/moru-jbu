@@ -1,6 +1,23 @@
 import { cleanLine } from '../src/chat/search.ts'
 import type { Doc, Source } from '../src/chat/types.ts'
 
+// Read both sides of the academic-year cutoff from the same school table.
+export function creditAnswer(question: string, doc: Doc, cohort: number | null) {
+  const table = doc.text.replace(/\s/g, '').split('수강신청가능학점').at(-1) ?? ''
+  const eighth = /(?:^|[^\d])8\s*학기/.test(question)
+  const section = table.split(eighth ? '8학기수강신청자일반학과' : '1~7학기수강신청자일반학과')[1]?.split('간호학과')[0]
+  const rows = [...(section?.matchAll(/(20\d{2})학번(이전|부터)(\d+~\d+학점)/g) ?? [])]
+  if (rows.length !== 2 || rows[0][2] !== '이전' || rows[1][2] !== '부터' ||
+      Number(rows[0][1]) + 1 !== Number(rows[1][1])) return
+  const years = [...question.matchAll(/(?<!\d)(?:20)?(\d{2})\s*학번/g)]
+  const year = years.length > 1 || /비교|학번별|전체/.test(question) ? null
+    : years.length === 1 ? 2000 + Number(years[0][1]) : cohort
+  const label = '일반학과 ' + (eighth ? '8학기' : '1~7학기') + ' 기준'
+  const ranges = year ? year + '학번은 ' + rows[Number(year >= Number(rows[1][1]))][3] + '을 신청할 수 있어요.'
+    : rows[0][1] + '학번까지는 ' + rows[0][3] + ', ' + rows[1][1] + '학번부터는 ' + rows[1][3] + '이에요.'
+  return label + '으로 ' + ranges + '\n이월학점은 제외한 범위예요. 간호학과와 성적우수자·성적경고자 등은 원문의 별도 기준을 확인하세요.'
+}
+
 const section = /^(?:\d{1,2}|[가나다라마바사아자차카타파하])[.)]\s*/
 const fields = [
   { want: /언제|기간|마감|일정|날짜|시간/, label: /신청|접수|기간|일정|일시|마감|입사일|발표|기한|시간|일자/, date: true },
@@ -12,7 +29,7 @@ const fields = [
 ]
 
 // 표에서 열 이름과 행 구조가 모두 확인될 때만 학생 구분별 날짜를 읽는다.
-function dormSchedule(lines: string[], question: string) {
+export function dormSchedule(lines: string[], question: string) {
   const header = lines.findIndex((l, i) => l === '신청기간' && lines[i + 1] === '합격자발표')
   if (header < 0) return
   const groups = new Map<string, string[]>()
