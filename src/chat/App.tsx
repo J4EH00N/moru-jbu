@@ -13,7 +13,8 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { AuroraText } from '@/components/ui/aurora-text'
 import { ShineBorder } from '@/components/ui/shine-border'
-import SiriOrb, { type SiriOrbProps } from '@/components/smoothui/siri-orb'
+import moruStill from './moru-orb.png'
+import moruMotion from './moru-orb.webp'
 
 const MAIN_LINE = (contactList as Contact[]).find(c => c.id === 'main-line')!
 const CHIPS = suggestions((topicData as TopicData).topics)
@@ -76,49 +77,39 @@ export function App() {
   return (
     <MotionConfig reducedMotion="user">
       <AssistantRuntimeProvider runtime={runtime}>
-        <div className="flex h-dvh flex-col bg-muted/40">
-          <Header />
-          <ThreadPrimitive.Root className="flex min-h-0 flex-1 flex-col">
-            <ThreadPrimitive.Viewport turnAnchor="top" autoScroll={false} className="flex min-h-0 flex-1 flex-col overflow-y-auto [overflow-anchor:none]">
-              <div className="mx-auto w-full max-w-2xl flex-1 space-y-6 px-4 py-6">
-                <AuiIf condition={s => s.thread.isEmpty}><Welcome /></AuiIf>
-                <ThreadPrimitive.Messages>
-                  {({ message }) => message.role === 'user'
-                    ? <UserMessage />
-                    : <BotMessage custom={message.metadata.custom} running={message.status?.type === 'running'} />}
-                </ThreadPrimitive.Messages>
-              </div>
-            </ThreadPrimitive.Viewport>
-            <div className="bg-background pt-3 pb-[max(env(safe-area-inset-bottom),12px)]">
-              <Composer />
+        <ThreadPrimitive.Root className="flex h-dvh flex-col bg-muted/40">
+          <ThreadPrimitive.Viewport turnAnchor="top" autoScroll={false} className="flex min-h-0 flex-1 flex-col overflow-y-auto [overflow-anchor:none]">
+            <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-6 px-4 pt-[max(env(safe-area-inset-top),24px)] pb-6">
+              <AuiIf condition={s => s.thread.isEmpty}><Welcome /></AuiIf>
+              <ThreadPrimitive.Messages>
+                {({ message }) => message.role === 'user'
+                  ? <UserMessage />
+                  : <BotMessage custom={message.metadata.custom} running={message.status?.type === 'running'} />}
+              </ThreadPrimitive.Messages>
             </div>
-          </ThreadPrimitive.Root>
-        </div>
+          </ThreadPrimitive.Viewport>
+          <div className="bg-background pt-3 pb-[max(env(safe-area-inset-bottom),12px)]">
+            <Composer />
+          </div>
+        </ThreadPrimitive.Root>
       </AssistantRuntimeProvider>
     </MotionConfig>
   )
 }
 
-const ORB_COLORS = { bg: 'oklch(95% 0.03 255)', c1: 'oklch(60% 0.2 265)', c2: 'oklch(74% 0.13 172)', c3: 'oklch(68% 0.16 293)', c4: 'oklch(72% 0.14 230)' }
-const Orb = ({ size, state }: { size: string; state?: SiriOrbProps['state'] }) => <SiriOrb size={size} state={state} colors={ORB_COLORS} />
-
-const Header = () => (
-  <header className="border-b bg-background/80 backdrop-blur">
-    <div className="mx-auto flex max-w-2xl items-center gap-3 px-4 py-3">
-      <Orb size="32px" />
-      <div className="leading-tight">
-        <p className="font-semibold">학교 공지와 문의처 찾기</p>
-        <p className="text-xs text-muted-foreground">고양창의캠퍼스 기준</p>
-      </div>
-    </div>
-  </header>
+const MoruOrb = ({ size, animated = false }: { size: number; animated?: boolean }) => (
+  <picture className="block shrink-0" aria-hidden="true">
+    {animated && <source media="(prefers-reduced-motion: no-preference)" type="image/webp" srcSet={moruMotion} />}
+    <img src={moruStill} alt="" width={size} height={size}
+      className={size === 72 ? 'drop-shadow-[0_7px_12px_rgba(40,71,212,0.18)]' : undefined} />
+  </picture>
 )
 
 const Welcome = () => (
-  <div className="flex flex-col items-center gap-4 pt-10 text-center">
-    <Orb size="72px" />
+  <div className="my-auto flex flex-col items-center gap-4 text-center">
+    <MoruOrb size={72} animated />
     <h1 className="text-2xl font-bold tracking-tight"><AuroraText>어디에 물어봐야 할까요?</AuroraText></h1>
-    <p className="max-w-sm text-sm text-muted-foreground">기숙사처럼 한 단어만 입력해도 관련 공지와 문의처를 찾아드려요.</p>
+    <p className="text-sm text-muted-foreground">고양창의캠퍼스 공지와 문의처를 찾아드려요.</p>
     <Chips items={CHIPS} />
   </div>
 )
@@ -156,7 +147,7 @@ function BotMessage({ custom, running }: { custom: Record<string, unknown>; runn
   }, [running])
   return (
     <MessagePrimitive.Root ref={root} className="flex items-start gap-2.5">
-      <Orb size="28px" state={running ? 'thinking' : 'idle'} />
+      <MoruOrb size={28} animated={running} />
       <div className={`min-w-0 flex-1 space-y-3${custom.animate ? ' chat-reveal' : ''}`}>
         {running ? (
           <p role="status" className="flex min-h-7 items-center gap-2 text-sm text-muted-foreground">

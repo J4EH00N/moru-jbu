@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img">
+  <title>모루 (moru)</title>
+  <path fill="#5149ff" d="M88 13C43 13 8 51 8 98Q8 131 31 152L10 200L105 124C157 82 153 13 88 13Z"/>
+  <path fill="#048aca" transform="rotate(180 128 128)" d="M88 13C43 13 8 51 8 98Q8 131 31 152L10 200L105 124C157 82 153 13 88 13Z"/>
+</svg>
