@@ -1,0 +1,29 @@
+{
+"crisis": {
+  "keywords": ["죽고싶","죽고 싶","자살","자해","극단적선택","살기싫","살기 싫","사라지고싶","사라지고 싶","죽어버리","죽을래","목숨","유서","뛰어내리","손목긋","손목을긋"],
+  "contacts": ["counseling-center","suicide-hotline"],
+  "evidence": [
+    {"url":"https://www.129.go.kr/faq/faq06.do?ssn=15224&searchConsultingKeyword=F01","title":"보건복지상담센터 자주하는 질문","checkedAt":"2026-12-18"},
+    {"url":"https://gonggam.korea.kr/newsContentView.es?mid=a10201000000&news_id=80c8b394-0fe1-40a0-b18e-cd4cc705a7ec","title":"공감 기사: 자살예방상담전화 109","checkedAt":"2026-12-18"}
+  ]
+},
+"topics": [
+{"id":"dorm","label":"기숙사","description":"학생생활관(기숙사) 입사 신청과 선발, 호실 배정, 퇴사, 생활관비와 생활 규정 안내","keywords":["기숙사","생활관","학생생활관","사생","룸메이트"],"contacts":["dorm-office"],"evidence":[{"url":"https://www.joongbu.ac.kr/menu.es?mid=a10108020100","title":"교내연락처안내 고양창의캠퍼스 행정부서","checkedAt":"2026-12-18"}],"verified":true},
+{"id":"shuttle","label":"통학버스","description":"통학버스 노선과 운행 시간표, 탑승 위치, 승차 신청과 요금 안내","keywords":["통학버스","통학","스쿨버스","셔틀","등교버스","하교 셔틀"],"contacts":["shuttle-bus"],"evidence":[{"url":"https://www.joongbu.ac.kr/menu.es?mid=a10108020100","title":"교내연락처안내 고양창의캠퍼스 행정부서","checkedAt":"2026-12-18"}],"verified":true},
+{"id":"career","label":"취업·창업","description":"취업 준비와 진로 상담, 채용 정보, 이력서와 면접 준비, 현장실습과 창업 지원","keywords":["취업","창업","채용","이력서","자기소개서","자소서","면접","인턴","일자리"],"contacts":["career-support","career-counsel"],"evidence":[{"url":"https://www.joongbu.ac.kr/menu.es?mid=a10108020100","title":"교내연락처안내 고양창의캠퍼스 행정부서","checkedAt":"2026-12-18"}],"verified":true},
+{"id":"counseling","label":"심리 상담","description":"개인 심리 상담, 정서와 대인관계 고민 상담, 심리검사, 위기 학생 지원","keywords":["심리상담","심리","상담센터","학생상담","우울","불안","스트레스","고민"],"contacts":["counseling-center"],"evidence":[{"url":"https://www.joongbu.ac.kr/menu.es?mid=a10108020100","title":"교내연락처안내 고양창의캠퍼스 행정부서","checkedAt":"2026-12-18"}],"verified":true},
+{"id":"health","label":"건강·응급","description":"보건진료소의 응급 처치와 상비약 제공, 건강 상담, 다치거나 몸이 아플 때 도움","keywords":["보건진료소","보건실","보건","건강","응급","아파","아픈","다쳤","다친","두통","감기"],"contacts":["health-center"],"evidence":[{"url":"https://www.joongbu.ac.kr/menu.es?mid=a10108020100","title":"교내연락처안내 고양창의캠퍼스 행정부서","checkedAt":"2026-12-18"}],"verified":true},
+{"id":"library","label":"도서관","description":"도서관 자료 대출과 반납, 대출 연장과 연체, 열람실 이용, 자료 검색 안내","keywords":["도서관","열람실","도서","반납","연체","대출"],"contacts":["library-office","library-loan"],"evidence":[{"url":"https://www.joongbu.ac.kr/menu.es?mid=a10108020100","title":"교내연락처안내 고양창의캠퍼스 행정부서","checkedAt":"2026-12-18"}],"verified":true},
+{"id":"reserve","label":"예비군","description":"예비군 훈련 일정 안내, 훈련 연기 신청, 동원훈련과 학생 예비군 편성","keywords":["예비군","동원훈련","예비군훈련"],"contacts":["reserve-forces"],"evidence":[{"url":"https://www.joongbu.ac.kr/menu.es?mid=a10108020100","title":"교내연락처안내 고양창의캠퍼스 행정부서","checkedAt":"2026-12-18"}],"verified":true},
+{"id":"international","label":"국제교류","description":"교환학생과 해외 연수 프로그램, 자매대학 파견, 외국인 유학생 지원과 비자 안내","keywords":["국제교류","교환학생","어학연수","해외연수","유학생","외국인","비자"],"contacts":["international-office"],"evidence":[{"url":"https://www.joongbu.ac.kr/menu.es?mid=a10108020100","title":"교내연락처안내 고양창의캠퍼스 행정부서","checkedAt":"2026-12-18"}],"verified":true},
+{"id":"student-council","label":"학생회","description":"총학생회의 학생 자치 활동, 학생 의견과 건의 접수, 축제와 학생 행사","keywords":["총학생회","학생회","학생자치","축제"],"contacts":["student-council"],"evidence":[{"url":"https://www.joongbu.ac.kr/menu.es?mid=a10108020100","title":"교내연락처안내 고양창의캠퍼스 행정부서","checkedAt":"2026-12-18"}],"verified":true},
+{"id":"facility","label":"시설 고장","description":"강의실과 건물 시설 고장 신고와 수리, 전기와 조명, 냉난방, 누수, 엘리베이터 관리","keywords":["시설","고장","수리","누수","에어컨","냉방","난방","전등","형광등","엘리베이터","화장실"],"contacts":["facility"],"evidence":[{"url":"https://www.joongbu.ac.kr/menu.es?mid=a10108020100","title":"교내연락처안내 고양창의캠퍼스 행정부서","checkedAt":"2026-12-18"}],"verified":true},
+{"id":"leave","label":"휴학·복학·자퇴","description":"휴학과 복학 신청, 자퇴, 군 휴학, 재입학 같은 학적 변동 처리","keywords":["휴학","복학","자퇴","학적","군휴학","제적","재입학"],"contacts":[],"evidence":[],"verified":false},
+{"id":"courses","label":"수강신청·수업·강의실","description":"수강신청과 정정, 폐강, 수업 시간표, 강의실 배정, 출석과 계절학기 안내","keywords":["수강신청","수강","수강정정","폐강","시간표","강의실","수업","출석","계절학기"],"contacts":[],"evidence":[],"verified":false},
+{"id":"grades","label":"성적·졸업","description":"성적 확인과 성적 이의신청, 재수강, 학점 인정, 졸업 요건과 학위 수여","keywords":["성적","학점","이의신청","재수강","졸업","졸업요건","학위"],"contacts":[],"evidence":[],"verified":false},
+{"id":"scholarship","label":"장학금","description":"교내외 장학금과 국가장학금 신청, 장학생 선발과 지급, 근로장학생 안내","keywords":["장학금","장학","국가장학","국가장학금","근로장학","학비 지원"],"contacts":[],"evidence":[],"verified":false},
+{"id":"tuition","label":"등록금·학자금 대출","description":"등록금 고지와 납부, 분할 납부, 등록금 반환, 학자금 대출 안내","keywords":["등록금","학자금","학자금대출","분할납부","학비 분납","학비 나눠","등록금 나눠","등록금 분납","납부","고지서","환불","대출"],"contacts":[],"evidence":[],"verified":false},
+{"id":"certificate","label":"증명서·학생증","description":"재학, 성적, 졸업 증명서 발급과 학생증 발급, 재발급 안내","keywords":["증명서","재학증명","성적증명","졸업증명","학생증","발급"],"contacts":[],"evidence":[],"verified":false},
+{"id":"account","label":"포털·와이파이·계정","description":"포털 통합로그인 계정과 비밀번호 초기화, 교내 와이파이 접속, 학교 이메일 문의","keywords":["포털","와이파이","wifi","무선랜","계정","비밀번호","로그인","통합로그인","sso","이메일"],"contacts":[],"evidence":[],"verified":false}
+]
+}
