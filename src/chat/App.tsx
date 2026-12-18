@@ -1,9 +1,14 @@
 // 문의처 찾기 화면. 채팅 뼈대는 assistant-ui(MIT) 프리미티브, 카드와 버튼은 shadcn/ui(MIT)다.
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { AccountMenu, AlertCenter, useChatAccount, WatchNotice } from './AlertCenter.tsx'
+import { CampusLinks, CampusBanner } from './CampusSides.tsx'
+import { summary } from './summary.ts'
+import { questionGroup, type Group } from './alerts.ts'
 import {
   ActionBarPrimitive, AssistantRuntimeProvider, AuiIf, ComposerPrimitive, MessagePrimitive,
-  ThreadPrimitive, useLocalRuntime, type ChatModelAdapter,
+  ThreadPrimitive, useAuiState, useLocalRuntime, type ChatModelAdapter,
 } from '@assistant-ui/react'
+import { Check, Copy } from 'lucide-react'
 import { MotionConfig } from 'motion/react'
 import contactList from './data/contacts.json' with { type: 'json' }
 import topicData from './data/topics.json' with { type: 'json' }
@@ -19,20 +24,7 @@ import moruMotion from './moru-orb.webp'
 const MAIN_LINE = (contactList as Contact[]).find(c => c.id === 'main-line')!
 const CHIPS = suggestions((topicData as TopicData).topics)
 
-// 답 복사용 글. 화면과 같은 순서로 위기 연락처, 관련 공지, 추가 문의처를 적는다.
-const line = (c: Contact) => `${c.name}${c.detail ? ' ' + c.detail : ''} ${c.dial}`
-function summary(reply: ChatReply | null) {
-  if (!reply) return `지금 답을 가져오지 못했어요. 대표전화 ${MAIN_LINE.dial}`
-  const topic = reply.topic.state === 'decided' && reply.topic.verified ? reply.topic.contacts : []
-  const contacts = [...topic, ...reply.majors]
-  return [
-    ...(reply.crisis ?? []).map(line),
-    ...(reply.answer ? [reply.answer] : []),
-    ...(reply.inquiry ? [reply.inquiry] : []),
-    ...reply.sources.map(s => `${s.title} ${s.url}`),
-    ...(contacts.length ? contacts.map(line) : reply.crisis ? [] : [`대표전화 ${reply.fallback.dial}`]),
-  ].join('\n')
-}
+const failedSummary = `지금 답을 가져오지 못했어요. 대표전화 ${MAIN_LINE.dial}`
 
 // 검색과 동시에 시작한 시간만 센다. 이미 기다린 답변에 지연을 더하지 않는다.
 function waitForReadingBeat(ms: number, signal: AbortSignal) {
@@ -50,13 +42,22 @@ function waitForReadingBeat(ms: number, signal: AbortSignal) {
   })
 }
 
-const adapter: ChatModelAdapter = {
+const adapterFor = (group: Group, cohort: number | null, historyToken?: string): ChatModelAdapter => ({
   async run({ messages, abortSignal }) {
     const question = messages.at(-1)?.content.map(p => (p.type === 'text' ? p.text : '')).join(' ').trim() ?? ''
+    const last = messages.at(-2)
+    const prior = last?.role === 'assistant' ? last.metadata.custom.reply as ChatReply | undefined : undefined
+    const previous = prior?.sources[0] && !prior.crisis ? {
+      question: messages.at(-3)?.content.map(p => p.type === 'text' ? p.text : '').join(' ').slice(0, 180),
+      url: prior.sources[0].url,
+      topic: prior.topic.state === 'decided' ? prior.topic.id : undefined,
+    } : undefined
     const start = performance.now()
     let reply: ChatReply | null = null
     try {
-      const res = await fetch('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ question }), signal: abortSignal })
+      const headers = new Headers({ 'Content-Type': 'application/json' })
+      if (historyToken) headers.set('Authorization', 'Bearer ' + historyToken)
+      const res = await fetch('/api/chat', { method: 'POST', headers, body: JSON.stringify({ question, previous, group, cohort }), signal: abortSignal })
       if (res.ok) reply = await res.json()
     } catch (error) {
       if (abortSignal.aborted) throw error
@@ -68,24 +69,39 @@ const adapter: ChatModelAdapter = {
       const remaining = (reply.sources.length ? 400 : 320) - elapsed
       if (remaining > 0) await waitForReadingBeat(remaining, abortSignal)
     }
-    return { content: [{ type: 'text', text: summary(reply) }], metadata: { custom: { reply, animate } } }
+    return { content: [{ type: 'text', text: reply ? summary(reply) : failedSummary }], metadata: { custom: { reply, animate, group: questionGroup(question) } } }
   },
-}
+})
 
 export function App() {
+  return <AlertCenter><Chat /></AlertCenter>
+}
+
+function Chat() {
+  const { user, historyToken, thread } = useChatAccount()
+  return <Conversation key={thread} group={user?.group ?? ''} cohort={user?.cohort ?? null} historyToken={historyToken} />
+}
+
+function Conversation({group, cohort, historyToken}: {group: Group; cohort: number | null; historyToken?: string}) {
+  const adapter = useMemo(() => adapterFor(group, cohort, historyToken), [group, cohort, historyToken])
   const runtime = useLocalRuntime(adapter)
   return (
     <MotionConfig reducedMotion="user">
       <AssistantRuntimeProvider runtime={runtime}>
-        <ThreadPrimitive.Root className="flex h-dvh flex-col bg-muted/40">
-          <ThreadPrimitive.Viewport turnAnchor="top" autoScroll={false} className="flex min-h-0 flex-1 flex-col overflow-y-auto [overflow-anchor:none]">
-            <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-6 px-4 pt-[max(env(safe-area-inset-top),24px)] pb-6">
-              <AuiIf condition={s => s.thread.isEmpty}><Welcome /></AuiIf>
-              <ThreadPrimitive.Messages>
-                {({ message }) => message.role === 'user'
-                  ? <UserMessage />
-                  : <BotMessage custom={message.metadata.custom} running={message.status?.type === 'running'} />}
-              </ThreadPrimitive.Messages>
+        <ThreadPrimitive.Root className="moru-chat flex h-dvh flex-col bg-muted/40">
+          <AccountMenu />
+          <ThreadPrimitive.Viewport turnAnchor="top" autoScroll={false} className="moru-viewport relative flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-y-contain [overflow-anchor:none]">
+            <div className="moru-columns">
+              <CampusLinks />
+              <div className="moru-center mx-auto flex w-full max-w-2xl flex-1 flex-col gap-6 px-4 pt-[max(env(safe-area-inset-top),24px)] pb-6">
+                <AuiIf condition={s => s.thread.isEmpty}><Welcome /></AuiIf>
+                <ThreadPrimitive.Messages>
+                  {({ message }) => message.role === 'user'
+                    ? <UserMessage />
+                    : <BotMessage custom={message.metadata.custom} running={message.status?.type === 'running'} />}
+                </ThreadPrimitive.Messages>
+              </div>
+              <CampusBanner />
             </div>
           </ThreadPrimitive.Viewport>
           <div className="bg-background pt-3 pb-[max(env(safe-area-inset-bottom),12px)]">
@@ -154,12 +170,35 @@ function BotMessage({ custom, running }: { custom: Record<string, unknown>; runn
             학교 공지와 문의처를 찾고 있어요
             <span className="search-dots" aria-hidden="true"><i /><i /><i /></span>
           </p>
-        ) : reply ? <ReplyView reply={reply} /> : <Failed />}
-        <ActionBarPrimitive.Root hideWhenRunning className="flex">
-          <ActionBarPrimitive.Copy asChild><Button variant="ghost" size="sm">답 복사</Button></ActionBarPrimitive.Copy>
-        </ActionBarPrimitive.Root>
+        ) : reply ? <ReplyView reply={reply} group={custom.group as Group} /> : <Failed />}
+        {reply?.historyFailed && <p className="text-xs text-muted-foreground">이 답변은 대화 기록에 저장하지 못했어요.</p>}
+        <AnswerActions />
       </div>
     </MessagePrimitive.Root>
+  )
+}
+
+const answerTime = new Intl.DateTimeFormat('ko-KR', {
+  timeZone: 'Asia/Seoul', hour: 'numeric', minute: '2-digit', hour12: true,
+})
+
+function AnswerActions() {
+  const createdAt = useAuiState(s => s.message.createdAt)
+  const copied = useAuiState(s => s.message.isCopied)
+  const Icon = copied ? Check : Copy
+  return (
+    <ActionBarPrimitive.Root hideWhenRunning className="-ml-2 flex items-center gap-1.5 text-muted-foreground">
+      <ActionBarPrimitive.Copy asChild copiedDuration={1800}>
+        <Button variant="ghost" size="icon" aria-label="답 복사" title={copied ? '복사했어요' : '답 복사'}
+          className="cursor-pointer pointer-coarse:size-10 pointer-coarse:-ml-1">
+          <Icon aria-hidden="true" strokeWidth={1.7} />
+        </Button>
+      </ActionBarPrimitive.Copy>
+      <span className="sr-only" aria-live="polite">{copied ? '답변을 복사했어요.' : ''}</span>
+      <time dateTime={createdAt.toISOString()} className="text-[13px] leading-none tabular-nums">
+        {answerTime.format(createdAt)}
+      </time>
+    </ActionBarPrimitive.Root>
   )
 }
 
@@ -168,7 +207,7 @@ const grouped = (contacts: Contact[]) =>
   contacts.filter((c, i) => contacts.findIndex(o => o.name === c.name) === i).map(c => contacts.filter(o => o.name === c.name))
 
 // 위기 카드, 관련 공지, 추가 문의처 순서다. 관련 공지가 없으면 제목 없이 연락처만 보여 준다.
-function ReplyView({ reply }: { reply: ChatReply }) {
+function ReplyView({ reply, group }: { reply: ChatReply; group: Group }) {
   const { topic, majors, sources } = reply
   const lost = topic.state === 'none' && !majors.length && !reply.crisis
   const contacts = topic.state === 'decided' || majors.length > 0 || lost
@@ -178,8 +217,8 @@ function ReplyView({ reply }: { reply: ChatReply }) {
       {!reply.crisis && !sources.length && topic.state === 'decided' && (
         <p>관련 공지를 찾지 못했어요.{reply.inquiry && <> 전화할 때 이렇게 물어보세요.<br />“{reply.inquiry}”</>}</p>
       )}
-      {reply.answer && <p role="status" className="whitespace-pre-line leading-7">{reply.answer}</p>}
-      {sources.length > 0 && <Notices items={sources} />}
+      {reply.answer && <p role="status" className="whitespace-pre-line leading-7">{reply.answer}{reply.generated && <span className="block text-xs text-muted-foreground">모루 AI 요약 · 첫 번째 자료 기준</span>}</p>}
+      {sources.length > 0 && <Notices items={sources} group={group} />}
       {!!reply.prompts?.length && (
         <section aria-label="추천 질문" className="space-y-2">
           <p>{topic.state === 'decided' ? `${topic.label} 관련 질문` : '게시판별로 공지를 볼 수 있어요.'}</p>
@@ -266,12 +305,15 @@ function CopyButton({ value }: { value: string }) {
 }
 
 // 공지 카드. 공지 본문에 적힌 고양 번호 줄은 그대로 옮기고 그 번호로 바로 걸게 한다.
-const Notices = ({ items }: { items: Source[] }) => (
+const Notices = ({ items, group }: { items: Source[]; group: Group }) => (
   <section aria-label="관련 공지" className="chat-notices space-y-2">
     <p className="text-sm font-semibold text-muted-foreground">관련 {items.some(s => s.board === '학교 안내') ? '자료' : '공지'} {items.length}건</p>
     {items.map(s => (
       <Card key={s.url} className="gap-2 p-4">
-        <p className="text-xs text-muted-foreground">{[s.board, s.date].filter(Boolean).join(' · ')}</p>
+        <div className="flex flex-wrap items-center justify-between gap-1">
+          <p className="text-xs text-muted-foreground">{[s.board, s.date].filter(Boolean).join(' · ')}</p>
+          <WatchNotice source={s} group={group} />
+        </div>
         <a href={s.url} target="_blank" rel="noreferrer" className="font-medium underline-offset-2 hover:underline">{s.title}</a>
         {s.excerpt && <p className="line-clamp-3 text-sm text-muted-foreground">{s.excerpt}</p>}
         {s.ask.map(a => (
@@ -286,7 +328,7 @@ const Notices = ({ items }: { items: Source[] }) => (
 )
 
 const Composer = () => (
-  <ComposerPrimitive.Root className="mx-auto w-full max-w-2xl px-4">
+  <ComposerPrimitive.Root className="moru-center mx-auto w-full max-w-2xl px-4">
     <div className="flex items-end gap-2 rounded-2xl border bg-background p-2 shadow-sm focus-within:ring-2 focus-within:ring-ring/40">
       <ComposerPrimitive.Input aria-label="질문 입력" placeholder="예: 휴학 신청은 어디에 물어봐요?" rows={1}
         className="max-h-32 min-h-10 flex-1 resize-none bg-transparent px-2 py-2 text-base outline-none" />

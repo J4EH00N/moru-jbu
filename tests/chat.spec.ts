@@ -5,11 +5,75 @@ const ask = async (page: import('@playwright/test').Page, question: string) => {
   await page.getByRole('button', { name: '보내기' }).click()
 }
 
+test('넓은 화면에서만 대화 양옆에 학교 바로가기와 장학 배너를 둔다', async ({ page, isMobile }) => {
+  await page.goto('/')
+  const links = page.getByRole('navigation', { name: '학교 바로가기', includeHidden: true })
+  const banner = page.getByRole('complementary', { name: '학교 소식', includeHidden: true })
+  const input = page.getByRole('textbox', { name: '질문 입력' })
+  await expect(input).toBeVisible()
+  if (isMobile) {
+    await expect(links).toBeHidden()
+    await expect(banner).toBeHidden()
+    return
+  }
+  await expect(links.getByRole('link')).toHaveCount(4)
+  await expect(banner.getByRole('link')).toHaveAttribute('href', /joongbu\.ac\.kr\/board\.es\?mid=a10302000000/)
+  const left = (await links.boundingBox())!
+  const right = (await banner.boundingBox())!
+  const center = (await input.boundingBox())!
+  expect(left.x + left.width).toBeLessThan(center.x)
+  expect(right.x).toBeGreaterThan(center.x + center.width)
+  await ask(page, '기숙사')
+  await page.getByRole('button', { name: '답 복사' }).scrollIntoViewIfNeeded()
+  expect(await links.boundingBox()).toEqual(left)
+  expect(await banner.boundingBox()).toEqual(right)
+})
+
 test('질문하면 연락처 카드, tel 링크, 학교 자료가 나온다', async ({ page }) => {
   await page.goto('/')
   await ask(page, '기숙사 전화번호 알려줘')
   await expect(page.getByRole('link', { name: '전화 걸기' }).first()).toHaveAttribute('href', 'tel:031-8075-1273')
   await expect(page.getByRole('region', { name: '관련 공지' }).getByRole('link').first()).toHaveAttribute('href', /joongbu\.ac\.kr/)
+})
+
+test('답변마다 한국 시각을 표시하고 복사 아이콘으로 해당 답만 복사한다', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-18T23:22:00+09:00'))
+  await page.goto('/')
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = async text => { document.body.dataset.copied = text }
+  })
+  await ask(page, '기숙사')
+  const times = page.locator('time')
+  await expect(times).toHaveText('오후 11:22')
+  await page.clock.setFixedTime(new Date('2026-12-18T23:23:00+09:00'))
+  await ask(page, '휴학 신청 언제야')
+  await expect(times).toHaveText(['오후 11:22', '오후 11:23'])
+
+  const copy = page.getByRole('button', { name: '답 복사', exact: true })
+  await expect(copy.first()).toHaveText('')
+  await expect(copy.first().locator('svg')).toBeVisible()
+  await copy.first().click()
+  await expect(page.locator('body')).toHaveAttribute('data-copied', /고양 학생생활관 관생모집 안내/)
+  await expect(copy.first()).toHaveAttribute('data-copied', 'true')
+  await expect(copy.last()).not.toHaveAttribute('data-copied', 'true')
+  await expect(copy.first()).not.toHaveAttribute('data-copied', 'true')
+})
+
+test('긴 대화를 끝까지 내려도 입력창 아래로 페이지가 스크롤되지 않는다', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/')
+  const input = page.getByRole('textbox', { name: '질문 입력' })
+  const inputTop = await input.evaluate(el => el.getBoundingClientRect().top)
+  const copy = page.getByRole('button', { name: '답 복사', exact: true })
+  await ask(page, '기숙사')
+  await expect(copy).toHaveCount(1)
+  await ask(page, '휴학 신청 언제야')
+  await expect(copy).toHaveCount(2)
+  await copy.last().scrollIntoViewIfNeeded()
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+  await expect(copy.last()).toBeInViewport()
+  expect(await page.evaluate(() => window.scrollY)).toBe(0)
+  expect(await input.evaluate(el => el.getBoundingClientRect().top)).toBe(inputTop)
 })
 
 test('추천 질문 칩을 누르면 답이 나온다', async ({ page }) => {
@@ -134,4 +198,18 @@ test('첫 공지에서 뽑은 답변을 카드 위에 표시하고 팩스는 전
   await expect(page.locator('a[href="tel:031-8075-1277"]')).toHaveCount(0)
   await expect(cards).not.toContainText('***')
   await expect(cards).not.toContainText('1273~6')
+})
+
+test('후속 질문은 직전 자료를 이어 보고, AI가 쓴 답변에만 표시한다', async ({ page }) => {
+  await page.goto('/')
+  await ask(page, '기숙사')
+  await expect(page.getByRole('region', { name: '관련 공지' })).toBeVisible()
+  const second = page.waitForRequest('**/api/chat')
+  await ask(page, '그럼 언제까지야?')
+  const req = await second
+  expect(req.postDataJSON().previous).toMatchObject({ question: '기숙사', topic: 'dorm' })
+  const result = page.getByRole('region', { name: '관련 공지' })
+  await expect(result).toHaveCount(2)
+  await expect(result.last()).toContainText('학생생활관 관생모집')
+  await expect(page.getByText(/모루 AI 요약/)).toHaveCount(0)
 })

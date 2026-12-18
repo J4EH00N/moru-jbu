@@ -1,0 +1,119 @@
+.moru-watch, .moru-link, .moru-fresh, .moru-row button { color: #254fc9; font-weight: 550 }
+.moru-watch, .moru-count, .moru-head, .moru-row, .moru-item small, .moru-panel .moru-choice { display: flex; align-items: center; gap: 6px }
+.moru-watch { padding: 4px 0; font-size: 13px }
+.moru-count { color: white; background: #2b58dc; border-radius: 99px; font-size: 11px; padding: 0 6px; line-height: 18px }
+.moru-panel button, .moru-watch { cursor: pointer }
+.moru-watch:hover, .moru-link:hover, .moru-row button:hover { text-decoration: underline; text-underline-offset: 4px }
+.moru-panel {
+  width: min(440px, calc(100vw - 28px)); max-height: min(90dvh, 760px);
+  margin: auto; padding: 0; border: none; border-radius: 24px;
+  box-shadow: 0 20px 72px #10245523; background: white;
+  font-size: 14px; color: #182033; line-height: 1.55;
+  word-break: keep-all; overflow-wrap: anywhere; overscroll-behavior: contain;
+}
+.moru-panel::backdrop { background: #08163347; backdrop-filter: blur(3px) }
+.moru-panel-content,.moru-form, .moru-form label, .moru-item { display: flex; flex-direction: column; gap: 15px }
+.moru-panel-content { padding: 24px }
+.moru-head { gap: 10px; position: sticky; top: -1px; background: white; z-index: 1; padding-block: 7px; margin-block: -7px }
+.moru-head h2 { font-size: 20px; font-weight: 650; letter-spacing: -.04em; margin-right: auto }
+.moru-head button { padding: 6px; border-radius: 50% }
+.moru-head button:hover { background: #f0f4fa }
+.moru-panel h3 { font-size: 15px; font-weight: 650 }
+.moru-panel .moru-muted, .moru-item small { color: #626f82 }
+.moru-row { justify-content: space-between; font-size: 13px }
+.moru-row button { flex: none }
+.moru-form label { gap: 6px; font-size: 13px; font-weight: 550 }
+.moru-form input:not([type=checkbox]), .moru-form select {
+  width: 100%; min-width: 0; height: 44px; border-radius: 11px; padding: 0 12px;
+  font-weight: 400; font-size: 16px; background: #fff; border: 1px solid #d9e0eb;
+}
+.moru-form input:focus, .moru-form select:focus { outline: 2px solid #4681ff; outline-offset: 1px }
+.moru-panel .moru-choice { flex-direction: row; gap: 9px; font-size: 14px }
+.moru-choice input { accent-color: #2654df; width: 17px; height: 17px }
+.moru-form button[type=submit], .moru-form button:not([type]), .moru-form .moru-logout {
+  height: 44px; border-radius: 11px; background: #224dd9; color: white;
+}
+.moru-form button[type=submit]:hover, .moru-form button:not([type]):hover { background: #173cb3 }
+.moru-form .moru-logout { background: #d32939 }
+.moru-form .moru-logout:hover { background: #b51d2c }
+.moru-tip, .moru-selected, .moru-error { border-radius: 12px; padding: 13px 15px; color: #2347b2; background: #eef4ff }
+.moru-selected { color: #162951; font-weight: 550 }
+.moru-error { background: #fff3f4; color: #97242e }
+.moru-item { width: 100%; background: #fff; text-align: left; gap: 5px; padding: 14px; border: 1px solid #e1e6ef; border-radius: 14px }
+.moru-item:hover { border-color: #98b2ed; background: #f7faff }
+.moru-item span,.moru-item small,.moru-form .moru-muted { font-size: 13px }
+.moru-item strong { font-weight: 580 }
+.moru-feed { display: grid; gap: 8px; overflow: auto; max-height: 31dvh }
+.moru-feed:empty { display: none }
+.moru-account {
+  display: flex; align-items: center; gap: 4px; width: min(100%, 960px); margin: 0 auto;
+  padding: max(env(safe-area-inset-top), 14px) 20px 5px;
+  justify-content: flex-end; font-size: 14px; letter-spacing: -.02em; color: #38465d;
+}
+.moru-account button, .moru-interests button, .moru-recommend button, .moru-delete {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  cursor: pointer; font-weight: 550; transition: background-color .16s, color .16s;
+}
+.moru-account button { height: 38px; border-radius: 22px; padding: 0 14px; white-space: nowrap }
+.moru-account button:hover { background: #eaf0fc; color: #2446b2 }
+.moru-account .moru-join { color: white; background: #224dd9; padding-inline: 19px }
+.moru-account .moru-join:hover { color: white; background: #173cb3 }
+.moru-account .moru-me { border: 1px solid #e0e4eb; background: white }
+.moru-history { margin-right: auto }
+.moru-stage { font-weight: 600; font-size: 13px; color: #254fc9 }
+.moru-progress { display: flex; gap: 5px; margin-top: -3px }
+.moru-progress i { flex: 1; border-radius: 4px; height: 3px; background: #e9eef6 }
+.moru-progress i:first-child, .moru-progress i.complete { background: #2955e1 }
+.moru-verification strong { color: #182033; font-weight: 600 }
+.moru-verification .moru-clock { color: #224dd9; font-variant-numeric: tabular-nums }
+.moru-verification input[name=otp]:not([type=checkbox]) {
+  text-align: center; height: 60px; letter-spacing: .35em; text-indent: .35em;
+  font-size: 25px; font-weight: 600; font-variant-numeric: tabular-nums;
+}
+.moru-verification input::placeholder { color: #c4cedf }
+.moru-verification .moru-row button:disabled { color: #64748b; cursor: default; text-decoration: none }
+.moru-panel .moru-profile { gap: 13px }
+.moru-school-fields { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px }
+.moru-form .moru-school-fields select { padding-inline: 9px; font-size: 15px }
+.moru-profile legend { font-size: 13px; font-weight: 550; margin-bottom: 7px }
+.moru-interests { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 7px }
+.moru-interests button {
+  border-radius: 99px; border: 1px solid #dde3ec; background: #fff;
+  padding: 7px 2px; font-size: 13px; color: #49576f;
+}
+.moru-interests button[aria-pressed=true] { color: #2049cc; background: #eff4ff; border-color: #95aff5 }
+.moru-history-choice { padding: 12px 14px; border-radius: 12px; background: #f5f7fb }
+.moru-history-choice .moru-choice { cursor: pointer }
+.moru-history-choice p { margin: 4px 0 0 26px; font-size: 12px }
+.moru-history-choice input { flex-shrink: 0 }
+.moru-later { align-self: center; padding: 2px 12px; color: #516078 }
+.moru-recommend a:hover, .moru-later:hover { text-decoration: underline }
+.moru-recommend + .moru-recommend, .moru-record + .moru-record { margin-top: -7px }
+.moru-empty { display: grid; justify-items: center; gap: 8px; text-align: center; color: #657288; padding: 28px 10px }
+.moru-empty strong { color: #283249 }
+.moru-record { border: 1px solid #dee4ed; border-radius: 14px; padding: 0 14px }
+.moru-record summary { display: grid; grid-template-columns: 1fr auto; gap: 3px 8px; cursor: pointer; padding-block: 12px; align-items: center }
+.moru-record summary::-webkit-details-marker { display: none }
+.moru-record summary span { grid-column: 1 / -1; color: #657288; font-size: 12px }
+.moru-record summary strong { font-weight: 600 }
+.moru-record[open] svg:last-child { transform: rotate(180deg) }
+.moru-record p { white-space: pre-wrap; padding: 12px 0; border-top: 1px solid #eef1f5 }
+.moru-delete, .moru-row .moru-delete { color: #a22b44; font-size: 13px }
+.moru-record .moru-delete { margin-bottom: 12px }
+@media (max-width: 550px) {
+  .moru-account { padding-inline: 10px; gap: 2px; font-size: 13px }
+  .moru-account button { padding-inline: 9px; gap: 4px }
+  .moru-account .moru-join { padding-inline: 16px }
+  .moru-form .moru-school-fields select { padding-inline: 7px }
+  .moru-panel { margin: auto 0 0; width: 100%; max-width: none; max-height: 93dvh; border-radius: 24px 24px 0 0 }
+  .moru-panel-content { padding: 20px 20px max(24px, env(safe-area-inset-bottom)) }
+}
+@media (max-width: 355px) {
+  .moru-account button { padding-inline: 7px }
+  .moru-account button svg { display: none }
+  .moru-form .moru-school-fields select { font-size: 14px; padding-inline: 4px }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .moru-panel[open] { animation: moru-arrive .22s ease-out }
+  @keyframes moru-arrive { from { opacity: 0; translate: 0 12px } }
+}

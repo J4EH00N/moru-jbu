@@ -1,0 +1,74 @@
+.moru-columns { display: contents }
+.campus-side { display: none }
+
+/* 입력창과 대화 본문은 가운데 정렬하고, 양쪽 영역은 같은 스크롤 안에서 고정한다. */
+@media (min-width: 1200px) and (min-height: 500px) {
+  .moru-chat {
+    --page-width: min(100vw - 88px, 1360px);
+    --chat-width: min(54vw, 736px);
+    --side-width: min(16.5vw, 240px);
+  }
+  .moru-chat .moru-account { width: var(--page-width); padding-inline: 0 }
+  .moru-viewport { scrollbar-gutter: stable both-edges }
+  .moru-columns {
+    display: grid;
+    flex: 1 0 auto;
+    grid-template-columns: var(--side-width) var(--chat-width) var(--side-width);
+    justify-content: space-between;
+    width: var(--page-width);
+    margin-inline: auto;
+  }
+  .moru-center { max-width: var(--chat-width); padding-inline: 0; min-width: 0 }
+  .campus-side {
+    display: block;
+    position: sticky;
+    top: 24px;
+    align-self: start;
+    margin-block: 24px;
+    border-radius: 18px;
+    letter-spacing: -.025em;
+  }
+}
+
+.campus-links {
+  padding: 21px 12px 12px;
+  background: white;
+  border: 1px solid #e5e7ec;
+}
+.campus-links h2 { margin: 0 10px 12px; font-size: 16px; font-weight: 650 }
+.campus-links a {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 10px;
+  min-height: 44px;
+  border-radius: 10px;
+  color: #394458;
+  font-size: 14px;
+  font-weight: 500;
+}
+.campus-links a svg:last-child { margin-left: auto; color: #98a1b1 }
+.campus-links a:hover, .campus-links a:focus-visible { color: #2353cd; background: #f1f5ff }
+.campus-links a:hover svg:last-child { color: inherit }
+
+.campus-banner a {
+  display: block;
+  min-height: 247px;
+  padding: 23px 21px;
+  border-radius: inherit;
+  color: #132d69;
+  background: url('./scholarship.svg') no-repeat center bottom 4px / 100% auto,
+    linear-gradient(140deg, #edf5ff 0%, #dfebff 54%, #dcdfff 100%);
+}
+.campus-banner strong { font-size: 21px; font-weight: 700; letter-spacing: -.04em }
+.campus-banner span {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 6px;
+  font-size: 14px;
+  font-weight: 550;
+  color: #2756bf;
+}
+.campus-banner a:hover span { text-decoration: underline; text-underline-offset: 4px }
+.campus-side a:focus-visible { outline: 2px solid #316aea; outline-offset: 2px }
