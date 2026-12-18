@@ -65,8 +65,8 @@ test('결과에 게시판 이름과 공지 속 고양 문의 줄을 붙인다', 
   const [found] = search(buildIndex([notice('a', '장학금 안내', text, '2026-12-01')]), '장학금')
   assert.equal(found.board, '학사공지')
   assert.deepEqual(found.ask, [
-    { text: '나. 학생복지과 : 031-8075-1023', dial: '031-8075-1023' },
-    { text: '다. 학부행정실 : 031)8075-1031', dial: '031-8075-1031' },
+    { text: '학생복지과 : 031-8075-1023', dial: '031-8075-1023' },
+    { text: '학부행정실 : 031-8075-1031', dial: '031-8075-1031' },
   ])
 })
 
@@ -82,4 +82,17 @@ test('공지 속 문의 줄은 고양 번호가 있는 줄만, 길면 번호 근
 test('같은 제목으로 다시 올린 공지는 하나만 보여 준다', () => {
   const index = buildIndex([doc('first', '등록금 납부 안내', '등록금 납부 기간'), doc('again', '등록금 납부 안내', '등록금 납부 기간 재안내')])
   assert.equal(search(index, '등록금').length, 1)
+})
+
+test('팩스는 전화 목록에서 제외하고 범위 번호는 처음 번호만 안내한다', () => {
+  const lines = '학생생활관 FAX 031)8075-1277\n10. 문의사항 : 학생생활관 행정실 ☎ 031)8075-1273~6\n팩스 : 031-8075-1030'
+  assert.deepEqual(askLines(lines), [{ text: '학생생활관 행정실 031-8075-1273', dial: '031-8075-1273' }])
+  assert.deepEqual(askLines('팩스\n031-8075-1277'), [])
+  assert.deepEqual(askLines('전화 031-8075-1273 / FAX 031-8075-1277').map(a => a.dial), ['031-8075-1273'])
+  assert.deepEqual(askLines('팩스 송부 후 확인전화 필수(031-8075-1023)').map(a => a.dial), ['031-8075-1023'])
+})
+
+test('공고의 장식 문구를 지우고 날짜와 금액을 유지한다', () => {
+  const [item] = search(buildIndex([notice('1', '신청', '< 공 고 >\n*** 아 래 ***\n★ 신청 기간 2027.02.04. 17시 이전, 14,000원', '2026-11-01')]), '신청')
+  assert.equal(item.excerpt, '신청 기간 2027.02.04. 17시 이전, 14,000원')
 })

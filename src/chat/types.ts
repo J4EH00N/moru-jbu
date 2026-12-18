@@ -44,10 +44,12 @@ export type TopicReply =
   | { state: 'none' }
 
 export type ChatReply = {
+  prompts?: string[]
+  inquiry?: string
   crisis: Contact[] | null
   topic: TopicReply
   majors: Contact[]
   sources: Source[]
   fallback: Contact
-  answer: null
+  answer: string | null
 }

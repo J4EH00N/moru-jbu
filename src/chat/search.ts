@@ -80,6 +80,19 @@ export function search(index: Index, query: string, k = 3): Source[] {
   return top(index, order(scores).filter(i => scores[i] > 0), query, k)
 }
 
+// 제목에 맞는 자료만 고르고, 공지를 안내 페이지보다 먼저 보여 준다.
+export function titleSearch(index: Index, query: string, accepts: (title: string, doc: Doc) => boolean) {
+  const matches = index.entries.flatMap(({ doc }, i) => {
+    if (i && index.entries[i - 1].doc === doc) return []
+    return accepts(doc.title.replace(/\s/g, ''), doc) ? [i] : []
+  })
+  matches.sort((a, b) => {
+    const left = index.entries[a].doc, right = index.entries[b].doc
+    return Number(isNotice(right)) - Number(isNotice(left)) || right.date.localeCompare(left.date)
+  })
+  return top(index, matches, query, 3)
+}
+
 // 벡터가 정규화돼 있어 내적이 곧 코사인 유사도다.
 export function dot(a: Float32Array, b: Float32Array) {
   let sum = 0
@@ -113,30 +126,63 @@ function top(index: Index, ranked: number[], query: string, k: number): Source[]
     const { doc, text } = index.entries[i]
     if (seen.has(doc.url) || seen.has(doc.title)) continue
     seen.add(doc.url).add(doc.title)
-    out.push({ url: doc.url, title: doc.title, date: doc.date, board: doc.board, excerpt: excerpt(text, query), ask: isNotice(doc) ? askLines(doc.text) : [] })
+    out.push({ url: doc.url, title: cleanLine(doc.title) || doc.title, date: doc.date, board: doc.board, excerpt: excerpt(text, query), ask: isNotice(doc) ? askLines(doc.text) : [] })
     if (out.length === k) break
   }
   return out
 }
 
-// 공지 본문에서 고양 번호(031-8075, 031)8075 등)가 적힌 줄을 두 줄까지 그대로 뽑는다. 긴 줄은 번호 앞뒤만 남긴다.
-// 안내 페이지는 연락처 표 전체가 들어 있어 첫 줄이 엉뚱한 부서일 수 있으므로 붙이지 않는다.
+// 검색용 원문과 임베딩 조각은 그대로 두고 표시할 때만 장식과 다운로드 통계를 걷어낸다.
+export function cleanLine(line: string) {
+  return line.trim()
+    .replace(/^(?:<\s*(?:공\s*[고지]|필독사항|안\s*내)\s*>|[*=\-─\s]*아\s*래[*=\-─\s]*$)/, '')
+    .replace(/^(?:첨부파일|다운로드|미리보기|\(.*다운로드\s*:\s*\d+회.*\))$/, '')
+    .replace(/^[\s※●○□■◆◇★☆▣📌\uE000-\uF8FF☞▶▷▪◎☎·•*-]+/u, '')
+    .replace(/\*{2,}|[★☆]+$/g, '').replace(/\s+/g, ' ').trim()
+}
+
+const phone = /031[)\-.\s]{0,3}8075[-.\s](\d{4})(?!\d)(?:\s*[~～]\s*\d{1,4})?/g
+const fax = /(?:f\s*a\s*x|팩\s*스|팩시밀리|모사전송)/i
+
 export function askLines(text: string): Ask[] {
-  const out: Ask[] = []
-  for (const line of text.split('\n')) {
-    const m = line.match(/031[)\-.\s]{0,2}8075-(\d{4})/)
-    if (!m) continue
-    const start = line.length > 80 ? Math.max(0, m.index! - 40) : 0
-    const ask = { text: (start ? '…' : '') + line.slice(start, start + 80), dial: `031-8075-${m[1]}` }
-    if (!out.some(a => a.text === ask.text)) out.push(ask)
-    if (out.length === 2) break
+  const numbers = new Map<string, Ask>()
+  const excluded = new Set<string>()
+  let previous = ''
+  for (const raw of text.split('\n')) {
+    const line = cleanLine(raw)
+    if (!line) continue
+    let start = 0
+    for (const match of line.matchAll(phone)) {
+      const dial = '031-8075-' + match[1]
+      const prefix = line.slice(start, match.index).trim()
+      start = match.index + match[0].length
+      const next = line.slice(start)
+      const context = prefix || previous
+      if ((fax.test(context) && !/(?:전화|문의|tel)[^:]*[:：]?\s*$/i.test(context.split(fax).at(-1)!)) ||
+          /^\s*[(（]\s*(?:팩스|fax)\s*[)）]/i.test(next)) {
+        excluded.add(dial)
+        continue
+      }
+      const label = prefix.replace(/^(?:\d+|[가나다라마바사아자차카타파하])[.)]\s*/, '').replace(/^문의(?:사항|처)?\s*[:：]\s*/, '')
+        .replace(/☎|(?:fax|팩스).*(?=전화)/gi, '').replace(/^[,;/\s]+|[,;/\s]+$/g, '')
+      const name = label.length > 48 ? '…' + label.slice(-47) : label
+      const wrapped = name.endsWith('(') && next.startsWith(')')
+      const display = wrapped ? name + dial + ')' : [name, dial].filter(Boolean).join(' ')
+      if (!numbers.has(dial)) numbers.set(dial, { text: display, dial })
+    }
+    previous = line
   }
-  return out
+  return [...numbers.values()].filter(a => !excluded.has(a.dial)).slice(0, 2)
 }
 
 function excerpt(text: string, query: string) {
-  const at = query.split(/[^\p{L}\p{N}]+/u).filter(w => w.length >= 2)
-    .map(w => text.indexOf(w.slice(0, 2))).filter(i => i >= 0).sort((a, b) => a - b)[0] ?? 0
-  const start = Math.max(0, at - 40)
-  return (start ? '…' : '') + text.slice(start, start + 140).replace(/\s+/g, ' ').trim()
+  const lines = text.split('\n').map(cleanLine).filter(s => s.length >= 4 && !/8075[-. ]\d{4}|^https?:|^<.*>$/.test(s))
+  const words = query.split(/[^\p{L}\p{N}]+/u).filter(w => w.length >= 2)
+  const relevant = lines.find(l => words.some(w => l.includes(w)))
+  const first = relevant ?? lines[0] ?? ''
+  const next = lines[lines.indexOf(first) + 1]
+  const line = next && /[을를과와며,]$/.test(first) && first.length + next.length < 130 ? first + ' ' + next : first
+  const hit = words.map(w => line.indexOf(w)).filter(i => i >= 0).sort((a, b) => a - b)[0] ?? 0
+  const start = Math.max(0, hit - 42)
+  return (start ? '…' : '') + line.slice(start, start + 135).trim() + (line.length > start + 135 ? '…' : '')
 }

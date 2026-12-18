@@ -127,3 +127,55 @@ test('하이브리드 검색: 의미 점수가 문턱 아래인 자료는 글자
   assert.deepEqual(hybrid(index, [v(0.9), v(0.5)], '휴학 점심', q).map(s => s.url), ['u1'])
   assert.deepEqual(hybrid(index, [v(0.8), v(0.5)], '휴학 점심', q), [])
 })
+
+test('모든 주제의 후속 질문은 같은 주제로 이어지고, 자료가 없으면 문의 문장을 준다', async () => {
+  const chat = createChat({ builtAt: '', docs: [] })
+  const seen = new Set<string>()
+  for (const t of data.topics) {
+    const first = await chat(t.label)
+    assert.equal(first.prompts?.length, 3, t.label)
+    for (const prompt of first.prompts ?? []) {
+      assert.ok(!seen.has(prompt), prompt)
+      seen.add(prompt)
+      const reply = await chat(prompt)
+      assert.equal(reply.topic.state === 'decided' && reply.topic.id, t.id, prompt)
+      assert.ok(reply.inquiry, prompt)
+      assert.equal(reply.prompts?.length, 2)
+      assert.ok(!reply.prompts?.includes(prompt))
+    }
+  }
+})
+
+test('다른 주제의 공지를 거르고 모호한 질문이나 위기 상황에서는 세부 추천을 멈춘다', async () => {
+  const docs = ['학자금 대출 지원', '도서관 휴관 안내', '창업기숙사 입주생 모집', '학생생활관 관생 모집', '수강신청 안내', '조기취업자 출석 인정'].map((title, i) =>
+    ({ title, text: title, board: '학사공지', date: '2026-12-01', fetchedAt: '', url: '/board.es?id=' + i }))
+  const chat = createChat({ builtAt: '', docs })
+  for (const [q, id] of [['도서관', 1], ['기숙사 신청은 어떻게 해요?', 3], ['수강신청', 4]] as const) {
+    assert.deepEqual((await chat(q)).sources.map(s => s.title), [docs[id].title])
+  }
+  for (const question of ['대출', '죽고 싶어']) {
+    const reply = await chat(question)
+    assert.equal(reply.prompts, undefined)
+    assert.deepEqual(reply.sources, [])
+  }
+})
+
+test('기숙사 신청 날짜는 첫 공지에서 학생 구분별로 읽고 다른 학기와 섞지 않는다', async () => {
+  const chat = createChat({builtAt: '', docs: [
+    { url: '/board.es?id=1', title: '학생생활관 관생모집', date: '2026-11-30', fetchedAt: '', text: '신청기간\n합격자발표\n재학생\n2026.11.30.(월)\n~\n2027.02.04.(목)\n17시 이전\n복학생\n2027.01.18.(월)\n~\n2027.02.04.(목)\n17시 이전\n편입생\n추후 일정 공지' },
+    { url: '/board.es?id=2', title: '이전 학생생활관 관생모집', date: '2026-05-30', fetchedAt: '', text: '신청기간 : 2026.06.01. ~ 2026.07.01.' },
+  ]})
+  const reply = await chat('기숙사')
+  assert.match(reply.answer!, /재학생.*2026\.11\.30/)
+  assert.match(reply.answer!, /복학생.*2027\.01\.18/)
+  assert.match(reply.answer!, /편입생.*추후 공지/)
+  assert.doesNotMatch(reply.answer!, /2026\.06/)
+  assert.doesNotMatch((await chat('복학생 기숙사 입사 신청')).answer ?? '', /재학생/)
+})
+
+test('첨부파일만 있는 공지에서는 기한을 추정하지 않는다', async () => {
+  const chat = createChat({builtAt: '', docs: [
+    { url: '/board.es?id=1', title: '근로장학금 신청', date: '2026-11-30', fetchedAt: '', text: '첨부파일\n2027년도 근로장학금 신청방법.pdf\n다운로드\n미리보기' },
+  ]})
+  assert.match((await chat('근로장학금')).answer!, /첨부파일을 확인/)
+})

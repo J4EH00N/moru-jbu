@@ -15,7 +15,13 @@ test('질문하면 연락처 카드, tel 링크, 학교 자료가 나온다', as
 test('추천 질문 칩을 누르면 답이 나온다', async ({ page }) => {
   await page.goto('/')
   await page.getByRole('button', { name: '기숙사' }).click()
-  await expect(page.getByText('031-8075-1273', { exact: true })).toBeVisible()
+  await expect(page.getByRole('link', { name: '고양 학생생활관 관생모집 안내' })).toBeVisible()
+  await page.getByRole('button', { name: '기숙사 환불 규정' }).click()
+  const notices = page.getByRole('region', { name: '관련 공지' })
+  await expect(notices).toHaveCount(2)
+  await expect(notices.last()).toContainText('학생생활관 환불 규정')
+  await expect(notices.last()).not.toContainText('관생모집')
+  await expect(page.getByText('031-8075-1273', { exact: true }).last()).toBeVisible()
 })
 
 test('관련 공지가 연락처보다 먼저 나오고 공지에 적힌 고양 번호로 전화할 수 있다', async ({ page }) => {
@@ -52,4 +58,80 @@ test('빈 입력은 보내지 않는다', async ({ page }) => {
 test('첫 화면에서 바로 질문할 수 있다', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByRole('textbox', { name: '질문 입력' })).toBeEditable()
+})
+
+test('도서관 공지가 없을 때도 후속 질문을 눌러 문의 문장을 확인한다', async ({ page }) => {
+  await page.goto('/')
+  await ask(page, '도서관')
+  await page.getByRole('button', { name: '열람실 좌석' }).click()
+  await expect(page.getByText(/열람실 좌석은 어떻게 예약하나요/)).toBeVisible()
+  await expect(page.getByRole('region', { name: '관련 공지' })).toHaveCount(0)
+})
+
+test('대출은 먼저 주제를 고른 다음 세부 질문으로 이어진다', async ({ page }) => {
+  await page.goto('/')
+  await ask(page, '대출')
+  await page.getByRole('button', { name: '등록금·학자금 대출' }).click()
+  await expect(page.getByRole('button', { name: '등록금 분할 납부' })).toBeVisible()
+})
+
+test('빠른 검색은 진행 표시 후 첫 공지부터 순서대로 보여 준다', async ({ page }) => {
+  await page.goto('/')
+  await page.evaluate(() => {
+    document.addEventListener('click', () => performance.mark('question'), { once: true, capture: true })
+    const observer = new MutationObserver(() => {
+      for (const [name, selector] of [['pending', '.search-dots'], ['results', '.chat-notices']]) {
+        if (!performance.getEntriesByName(name).length && document.querySelector(selector)) performance.mark(name)
+      }
+      if (document.querySelector('.chat-notices')) observer.disconnect()
+    })
+    observer.observe(document.body, { childList: true, subtree: true })
+  })
+  await page.getByRole('button', { name: '기숙사' }).click()
+  const first = page.getByRole('region', { name: '관련 공지' }).getByRole('link').first()
+  await expect(first).toBeInViewport()
+  const timing = await page.evaluate(() => {
+    const time = (name: string) => performance.getEntriesByName(name)[0].startTime
+    const cards = [...document.querySelectorAll('.chat-notices > div')]
+    return {
+      pending: Math.round(time('pending') - time('question')),
+      results: Math.round(time('results') - time('question')),
+      delays: cards.map(card => parseFloat(getComputedStyle(card).animationDelay)),
+    }
+  })
+  console.log('chat timing (ms), card delays (s)', timing)
+  expect(timing.results - timing.pending).toBeGreaterThan(200)
+  expect(timing.delays[1]).toBeGreaterThan(timing.delays[0])
+})
+
+test('동작 줄이기, 긴 응답, 위기 안내에는 연출을 생략한다', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/')
+  await ask(page, '기숙사')
+  await expect(page.getByRole('region', { name: '관련 공지' })).toBeVisible()
+  await expect(page.locator('.chat-reveal')).toHaveCount(0)
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await ask(page, '죽고 싶어')
+  await expect(page.getByText('109', { exact: true })).toBeVisible()
+  await expect(page.locator('.chat-reveal')).toHaveCount(0)
+  await page.route('**/api/chat', async route => {
+    await new Promise(resolve => setTimeout(resolve, 700))
+    await route.continue()
+  })
+  await ask(page, '휴학')
+  await expect(page.getByRole('region', { name: '관련 공지' })).toHaveCount(2)
+  await expect(page.locator('.chat-reveal')).toHaveCount(0)
+})
+
+test('첫 공지에서 뽑은 답변을 카드 위에 표시하고 팩스는 전화 링크로 만들지 않는다', async ({ page }) => {
+  await page.goto('/')
+  await ask(page, '기숙사')
+  const answer = page.getByRole('status').filter({ hasText: '2027.02.04.' })
+  const cards = page.getByRole('region', { name: '관련 공지' })
+  await expect(answer).toBeVisible()
+  await expect(cards).toBeVisible()
+  expect((await answer.boundingBox())!.y).toBeLessThan((await cards.boundingBox())!.y)
+  await expect(page.locator('a[href="tel:031-8075-1277"]')).toHaveCount(0)
+  await expect(cards).not.toContainText('***')
+  await expect(cards).not.toContainText('1273~6')
 })

@@ -1,10 +1,10 @@
 // 문의처 찾기 화면. 채팅 뼈대는 assistant-ui(MIT) 프리미티브, 카드와 버튼은 shadcn/ui(MIT)다.
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import {
   ActionBarPrimitive, AssistantRuntimeProvider, AuiIf, ComposerPrimitive, MessagePrimitive,
   ThreadPrimitive, useLocalRuntime, type ChatModelAdapter,
 } from '@assistant-ui/react'
-import { MotionConfig, motion } from 'motion/react'
+import { MotionConfig } from 'motion/react'
 import contactList from './data/contacts.json' with { type: 'json' }
 import topicData from './data/topics.json' with { type: 'json' }
 import { suggestions } from './match.ts'
@@ -26,14 +26,33 @@ function summary(reply: ChatReply | null) {
   const contacts = [...topic, ...reply.majors]
   return [
     ...(reply.crisis ?? []).map(line),
+    ...(reply.answer ? [reply.answer] : []),
+    ...(reply.inquiry ? [reply.inquiry] : []),
     ...reply.sources.map(s => `${s.title} ${s.url}`),
     ...(contacts.length ? contacts.map(line) : reply.crisis ? [] : [`대표전화 ${reply.fallback.dial}`]),
   ].join('\n')
 }
 
+// 검색과 동시에 시작한 시간만 센다. 이미 기다린 답변에 지연을 더하지 않는다.
+function waitForReadingBeat(ms: number, signal: AbortSignal) {
+  return new Promise<void>((resolve, reject) => {
+    signal.throwIfAborted()
+    const cancel = () => {
+      clearTimeout(timer)
+      reject(signal.reason)
+    }
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', cancel)
+      resolve()
+    }, ms)
+    signal.addEventListener('abort', cancel, { once: true })
+  })
+}
+
 const adapter: ChatModelAdapter = {
   async run({ messages, abortSignal }) {
     const question = messages.at(-1)?.content.map(p => (p.type === 'text' ? p.text : '')).join(' ').trim() ?? ''
+    const start = performance.now()
     let reply: ChatReply | null = null
     try {
       const res = await fetch('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ question }), signal: abortSignal })
@@ -41,7 +60,14 @@ const adapter: ChatModelAdapter = {
     } catch (error) {
       if (abortSignal.aborted) throw error
     }
-    return { content: [{ type: 'text', text: summary(reply) }], metadata: { custom: { reply } } }
+    const elapsed = performance.now() - start
+    const animate = !!reply && !reply.crisis && elapsed < 600 &&
+      !matchMedia('(prefers-reduced-motion: reduce)').matches
+    if (animate && reply) {
+      const remaining = (reply.sources.length ? 400 : 320) - elapsed
+      if (remaining > 0) await waitForReadingBeat(remaining, abortSignal)
+    }
+    return { content: [{ type: 'text', text: summary(reply) }], metadata: { custom: { reply, animate } } }
   },
 }
 
@@ -52,8 +78,8 @@ export function App() {
       <AssistantRuntimeProvider runtime={runtime}>
         <div className="flex h-dvh flex-col bg-muted/40">
           <Header />
-          <ThreadPrimitive.Root className="min-h-0 flex-1">
-            <ThreadPrimitive.Viewport className="flex h-full flex-col overflow-y-auto">
+          <ThreadPrimitive.Root className="flex min-h-0 flex-1 flex-col">
+            <ThreadPrimitive.Viewport turnAnchor="top" autoScroll={false} className="flex min-h-0 flex-1 flex-col overflow-y-auto [overflow-anchor:none]">
               <div className="mx-auto w-full max-w-2xl flex-1 space-y-6 px-4 py-6">
                 <AuiIf condition={s => s.thread.isEmpty}><Welcome /></AuiIf>
                 <ThreadPrimitive.Messages>
@@ -62,10 +88,10 @@ export function App() {
                     : <BotMessage custom={message.metadata.custom} running={message.status?.type === 'running'} />}
                 </ThreadPrimitive.Messages>
               </div>
-              <ThreadPrimitive.ViewportFooter className="sticky bottom-0 bg-gradient-to-t from-background via-background/95 to-transparent pt-3 pb-[max(env(safe-area-inset-bottom),12px)]">
-                <Composer />
-              </ThreadPrimitive.ViewportFooter>
             </ThreadPrimitive.Viewport>
+            <div className="bg-background pt-3 pb-[max(env(safe-area-inset-bottom),12px)]">
+              <Composer />
+            </div>
           </ThreadPrimitive.Root>
         </div>
       </AssistantRuntimeProvider>
@@ -92,41 +118,56 @@ const Welcome = () => (
   <div className="flex flex-col items-center gap-4 pt-10 text-center">
     <Orb size="72px" />
     <h1 className="text-2xl font-bold tracking-tight"><AuroraText>어디에 물어봐야 할까요?</AuroraText></h1>
-    <p className="max-w-sm text-sm text-muted-foreground">부서 이름을 몰라도 괜찮아요. 하려는 일을 적으면 담당 부서와 전화번호를 찾아 드려요.</p>
+    <p className="max-w-sm text-sm text-muted-foreground">기숙사처럼 한 단어만 입력해도 관련 공지와 문의처를 찾아드려요.</p>
     <Chips items={CHIPS} />
   </div>
 )
 
 const Chips = ({ items }: { items: { id: string; label: string }[] }) => (
   <div className="flex flex-wrap justify-center gap-2">
-    {items.map((t, i) => (
-      <motion.div key={t.id} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.04 }}>
+    {items.map(t => (
+      <div key={t.id}>
         <ThreadPrimitive.Suggestion prompt={t.label} send asChild>
           <Button variant="outline" size="sm" className="rounded-full">{t.label}</Button>
         </ThreadPrimitive.Suggestion>
-      </motion.div>
+      </div>
     ))}
   </div>
 )
 
 const UserMessage = () => (
-  <MessagePrimitive.Root className="flex justify-end">
+  <MessagePrimitive.Root className="flex scroll-mt-4 justify-end">
     <div className="max-w-[85%] rounded-2xl rounded-br-md bg-primary px-4 py-2.5 text-primary-foreground"><MessagePrimitive.Parts /></div>
   </MessagePrimitive.Root>
 )
 
 function BotMessage({ custom, running }: { custom: Record<string, unknown>; running: boolean }) {
   const reply = custom.reply as ChatReply | null | undefined
+  const root = useRef<HTMLDivElement>(null)
+  // 긴 답변이 채워져도 방금 보낸 질문과 첫 문장을 한 화면에서 읽을 수 있게 한다.
+  useLayoutEffect(() => {
+    if (running) return
+    const message = root.current
+    if (!message || message.nextElementSibling) return
+    const frame = requestAnimationFrame(() => {
+      message.previousElementSibling?.scrollIntoView({ block: 'start', behavior: 'instant' })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [running])
   return (
-    <MessagePrimitive.Root className="flex items-start gap-2.5">
+    <MessagePrimitive.Root ref={root} className="flex items-start gap-2.5">
       <Orb size="28px" state={running ? 'thinking' : 'idle'} />
-      <motion.div className="min-w-0 flex-1 space-y-3" initial={{ opacity: 0, y: 8, filter: 'blur(6px)' }} animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }} transition={{ duration: 0.35 }}>
-        {running || reply === undefined ? <p className="text-sm text-muted-foreground">찾는 중이에요</p>
-          : reply === null ? <Failed /> : <ReplyView reply={reply} />}
+      <div className={`min-w-0 flex-1 space-y-3${custom.animate ? ' chat-reveal' : ''}`}>
+        {running ? (
+          <p role="status" className="flex min-h-7 items-center gap-2 text-sm text-muted-foreground">
+            학교 공지와 문의처를 찾고 있어요
+            <span className="search-dots" aria-hidden="true"><i /><i /><i /></span>
+          </p>
+        ) : reply ? <ReplyView reply={reply} /> : <Failed />}
         <ActionBarPrimitive.Root hideWhenRunning className="flex">
           <ActionBarPrimitive.Copy asChild><Button variant="ghost" size="sm">답 복사</Button></ActionBarPrimitive.Copy>
         </ActionBarPrimitive.Root>
-      </motion.div>
+      </div>
     </MessagePrimitive.Root>
   )
 }
@@ -143,7 +184,17 @@ function ReplyView({ reply }: { reply: ChatReply }) {
   return (
     <>
       {reply.crisis && <CrisisCard contacts={reply.crisis} />}
+      {!reply.crisis && !sources.length && topic.state === 'decided' && (
+        <p>관련 공지를 찾지 못했어요.{reply.inquiry && <> 전화할 때 이렇게 물어보세요.<br />“{reply.inquiry}”</>}</p>
+      )}
+      {reply.answer && <p role="status" className="whitespace-pre-line leading-7">{reply.answer}</p>}
       {sources.length > 0 && <Notices items={sources} />}
+      {!!reply.prompts?.length && (
+        <section aria-label="추천 질문" className="space-y-2">
+          <p>{topic.state === 'decided' ? `${topic.label} 관련 질문` : '게시판별로 공지를 볼 수 있어요.'}</p>
+          <Chips items={reply.prompts.map(label => ({ id: label, label }))} />
+        </section>
+      )}
       {sources.length > 0 && contacts && <p className="pt-2 text-sm font-semibold text-muted-foreground">추가 문의처</p>}
       {topic.state === 'decided' && topic.verified && (
         <>
@@ -164,7 +215,7 @@ function ReplyView({ reply }: { reply: ChatReply }) {
         <>
           <p>{sources.length ? '담당 부서는 대표전화로 물어보면 연결해 줘요.' : '아직 모르는 질문이에요. 대표전화로 물어보세요.'}</p>
           <ContactCard contact={reply.fallback} />
-          {!sources.length && <Chips items={CHIPS} />}
+          {!sources.length && !reply.prompts?.length && <Chips items={CHIPS} />}
         </>
       )}
     </>
@@ -225,13 +276,13 @@ function CopyButton({ value }: { value: string }) {
 
 // 공지 카드. 공지 본문에 적힌 고양 번호 줄은 그대로 옮기고 그 번호로 바로 걸게 한다.
 const Notices = ({ items }: { items: Source[] }) => (
-  <section aria-label="관련 공지" className="space-y-2">
-    <p className="text-sm font-semibold text-muted-foreground">관련 공지</p>
+  <section aria-label="관련 공지" className="chat-notices space-y-2">
+    <p className="text-sm font-semibold text-muted-foreground">관련 {items.some(s => s.board === '학교 안내') ? '자료' : '공지'} {items.length}건</p>
     {items.map(s => (
       <Card key={s.url} className="gap-2 p-4">
         <p className="text-xs text-muted-foreground">{[s.board, s.date].filter(Boolean).join(' · ')}</p>
         <a href={s.url} target="_blank" rel="noreferrer" className="font-medium underline-offset-2 hover:underline">{s.title}</a>
-        <p className="line-clamp-3 text-sm text-muted-foreground">{s.excerpt}</p>
+        {s.excerpt && <p className="line-clamp-3 text-sm text-muted-foreground">{s.excerpt}</p>}
         {s.ask.map(a => (
           <div key={a.text} className="flex items-center justify-between gap-3 rounded-lg bg-muted px-3 py-2">
             <p className="min-w-0 text-sm"><span className="text-muted-foreground">공지 속 문의 </span>{a.text}</p>

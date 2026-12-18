@@ -4,9 +4,12 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import contactList from '../src/chat/data/contacts.json' with { type: 'json' }
 import topicData from '../src/chat/data/topics.json' with { type: 'json' }
 import { matchQuestion, withSemantic } from '../src/chat/match.ts'
-import { buildIndex, dot, hybrid, search } from '../src/chat/search.ts'
+import { buildIndex, dot, hybrid, search, titleSearch } from '../src/chat/search.ts'
 import type { ChatReply, Contact, Corpus, Source, Topic, TopicData, TopicReply } from '../src/chat/types.ts'
 import { embed as modelEmbed, type Embed } from './embed.ts'
+
+import { noticeAnswer } from './notice-answer.ts'
+import { createGuidance, guides } from './guides.ts'
 
 const contacts = contactList as Contact[]
 const data = topicData as TopicData
@@ -19,7 +22,10 @@ const decode = (s: string) => {
 
 // embed가 없으면(단위 테스트) 키워드와 글자 조각 검색만 쓴다.
 export function createChat(corpus: Corpus, embed?: Embed) {
+  const documents = new Map(corpus.docs.map(doc => [doc.url, doc]))
   const index = buildIndex(corpus.docs)
+  const guide = createGuidance(index, data.topics)
+  const boards = [...new Set(corpus.docs.map(d => d.board).filter((b): b is string => !!b?.endsWith('공지')))]
   const vectors = corpus.docs.flatMap(d => (d.vectors ?? []).map(decode))
   // 벡터가 조각과 하나씩 맞을 때만 하이브리드 검색을 쓴다. 벡터 없는 옛 자료 묶음은 글자 조각 검색으로 간다.
   const aligned = vectors.length > 0 && vectors.length === index.entries.length
@@ -29,8 +35,13 @@ export function createChat(corpus: Corpus, embed?: Embed) {
     const question = input.trim().slice(0, 300)
     const m = matchQuestion(question, data, contacts)
     let t = m.topic
-    let sources: Source[] | undefined
-    if (embed) {
+    const boardQuery = question.replace(/\s/g, '').replace(/공지(사항)?$/, '')
+    const board = boards.find(b => b === boardQuery + '공지' || (b === '비교과공지' && boardQuery === '비교과프로그램'))
+    let guidance = m.crisis || board ? undefined : guide(question, t.state === 'decided' ? t.topic : undefined)
+    let sources: Source[] | undefined = board ? titleSearch(index, question, (_, doc) => doc.board === board) : guidance?.sources
+    if (board) t = { state: 'none' }
+    if (guidance?.sources) t = { state: 'decided', topic: guidance.topic }
+    if (embed && !sources && !m.crisis) {
       try {
         topicVectors ??= embed(data.topics.map(topicText), 'passage').catch(error => { topicVectors = undefined; throw error })
         const [[q], tv] = await Promise.all([embed([question], 'query'), topicVectors])
@@ -41,12 +52,24 @@ export function createChat(corpus: Corpus, embed?: Embed) {
         console.warn('의미 매칭을 건너뜀:', (error as Error).message)
       }
     }
+    if (m.crisis || t.state === 'ambiguous') sources = []
+    if (!sources) sources = search(index, question)
+    if (!m.crisis && !board && t.state === 'decided' && !guidance?.sources) {
+      guidance = guide(question, t.topic, true)
+      const rule = guides[t.topic.id]
+      const relevant = sources.filter(s => rule.title.test(s.title.replace(/\s/g, '')))
+      sources = guidance?.sources ?? (relevant.length ? relevant : titleSearch(index, question, title => rule.title.test(title)))
+    }
+    const prompts = m.crisis || t.state === 'ambiguous' ? undefined
+      : guidance?.prompts ?? boards.filter(b => b !== board)
     const topic: TopicReply = t.state === 'decided'
       ? { state: 'decided', id: t.topic.id, label: t.topic.label, verified: t.topic.verified,
           contacts: t.topic.verified ? pick(t.topic.contacts) : [], evidence: t.topic.verified ? t.topic.evidence : [], link: t.topic.link }
       : t.state === 'ambiguous' ? { state: 'ambiguous', options: t.topics.map(({ id, label }) => ({ id, label })) }
       : { state: 'none' }
-    return { crisis: m.crisis ? pick(data.crisis.contacts) : null, topic, majors: m.majors, sources: sources ?? search(index, question), fallback, answer: null }
+    const first = documents.get(sources[0]?.url)
+    const answer = first ? noticeAnswer(question, first, sources[0]) : null
+    return { prompts, inquiry: guidance?.inquiry, crisis: m.crisis ? pick(data.crisis.contacts) : null, topic, majors: m.majors, sources, fallback, answer }
   }
 }
 

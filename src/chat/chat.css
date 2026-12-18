@@ -167,3 +167,44 @@
 }
 
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; } }
+
+.search-dots {
+  display: inline-flex;
+  gap: 4px;
+}
+.search-dots i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #547ae6;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .search-dots i { animation: chat-pulse 840ms ease-in-out infinite; }
+  .search-dots i:nth-child(2) { animation-delay: 110ms; }
+  .search-dots i:nth-child(3) { animation-delay: 220ms; }
+
+  /* 레이아웃을 한 번에 확보해 카드가 나올 때마다 대화가 밀리지 않게 한다. */
+  .chat-reveal > :not(.chat-notices),
+  .chat-reveal > .chat-notices > * {
+    animation: chat-enter 170ms ease-out backwards;
+  }
+  .chat-reveal > :nth-child(2):not(.chat-notices) { animation-delay: 85ms; }
+  .chat-reveal > :nth-child(n+3):not(.chat-notices) { animation-delay: 175ms; }
+  .chat-reveal:has(.chat-notices) > :nth-child(n+4) { animation-delay: 360ms; }
+  .chat-reveal > .chat-notices > * { animation-delay: 160ms; }
+  .chat-reveal > .chat-notices > :first-child { animation-delay: 85ms; }
+  .chat-reveal > .chat-notices > :nth-child(3) { animation-delay: 225ms; }
+  .chat-reveal > .chat-notices > :nth-child(4) { animation-delay: 290ms; }
+  .chat-reveal:has(.chat-notices) > [aria-label="추천 질문"] { animation-delay: 330ms; }
+  .chat-reveal:focus-within > *, .chat-reveal:focus-within > .chat-notices > * {
+    animation: none;
+  }
+}
+@keyframes chat-pulse {
+  0%, 70%, 100% { opacity: .35; transform: translateY(0); }
+  35% { opacity: 1; transform: translateY(-3px); }
+}
+@keyframes chat-enter {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: translateY(0); }
+}
