@@ -6,5 +6,5 @@
     "jsx": "react-jsx", "paths": { "@/*": ["./src/*"] },
     "types": ["vite/client", "node"], "skipLibCheck": true
   },
-  "include": ["src", "tests", "playwright.config.ts", "vite.config.ts"]
+  "include": ["src", "server/search-server.ts", "tests", "playwright.config.ts", "vite.config.ts"]
 }
