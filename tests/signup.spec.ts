@@ -1,45 +1,68 @@
-import {test, expect, type Page} from '@playwright/test'
+import {emptyProfile} from '../src/chat/alerts.ts'
+import {test, expect} from '@playwright/test'
+import {mockGoogle, submitLogin} from './school-login.ts'
 
-// Stay on the test server. The live delivery and session are covered by the
-// separate local Auth + Mailpit integration test.
-async function begin(page: Page, emailMode: 'code' | 'team-link') {
-  await page.route('**/api/alerts/config', route=>route.fulfill({json:{
-    url:new URL(route.request().url()).origin, key:'sb_publishable_test', emailMode, google:false,
-  }}))
-  await page.route('**/auth/v1/signup*', route=>route.fulfill({json:{id:'test',email:'student@example.com'}}))
+test('학교 Google 계정만 안내하고 인증 후 같은 사이트로 돌아온다',async ({page})=>{
+  await mockGoogle(page,{id:'student'})
+  await page.route('**/auth/v1/authorize*',route=>route.fulfill({body:'ok'}))
   await page.goto('/')
-  await page.getByRole('button',{name:'회원가입',exact:true}).click()
+  const origin = new URL(page.url()).origin
+  await page.getByRole('button',{name:'로그인',exact:true}).click()
   const dialog = page.getByRole('dialog')
-  await dialog.locator('[name=email]').fill('student@example.com')
-  await dialog.locator('[name=password]').fill('demo-password')
-  await dialog.locator('[name=confirmPassword]').fill('demo-password')
-  return dialog
-}
-
-test('팀 이메일 인증은 링크를 안내하고 번호 입력을 요구하지 않는다',async ({page})=>{
-  const dialog = await begin(page,'team-link')
-  await expect(dialog.getByText(/Supabase 팀/)).toBeVisible()
-  await dialog.getByRole('button',{name:'인증 메일 받기'}).click()
-  await expect(dialog.getByText(/인증 링크를 이 브라우저/)).toBeVisible()
-  await expect(dialog.locator('[name=otp]')).toHaveCount(0)
-  await expect(dialog.getByRole('button',{name:/인증 메일 다시 받기/})).toBeDisabled()
-  await dialog.getByRole('button',{name:'이메일 변경'}).click()
-  await expect(dialog.locator('[name=password]')).toHaveValue('')
+  await expect(dialog.getByText(/@jmail.ac.kr/)).toBeVisible()
+  await expect(dialog.locator('input')).toHaveCount(0)
+  await expect(page.getByText(/회원가입|Apple로/)).toHaveCount(0)
+  const request = page.waitForRequest('**/auth/v1/authorize*')
+  await dialog.getByRole('button',{name:'학교 Google 계정으로 계속하기'}).click()
+  const params = new URL((await request).url()).searchParams
+  expect(params.get('provider')).toBe('google')
+  expect(params.get('hd')).toBe('jmail.ac.kr')
+  expect(params.get('redirect_to')).toBe(origin)
+  expect(params.get('code_challenge')).toBeTruthy()
 })
 
-test('6자리 입력과 재발송 대기, 잘못된 번호를 확인한다',async ({page})=>{
-  await page.route('**/auth/v1/verify*', route=>route.fulfill({status:403,json:{code:403,message:'Expired',error_code:'otp_expired'}}))
-  const dialog = await begin(page,'code')
-  await dialog.getByRole('button',{name:'인증번호 받기'}).click()
-  const otp = dialog.getByRole('textbox',{name:'인증번호'})
-  await expect(otp).toBeVisible()
-  await expect(dialog.getByRole('button',{name:/인증번호 다시 받기/})).toBeDisabled()
-  const verify = dialog.getByRole('button',{name:'인증하고 계속'})
-  await otp.fill('12')
-  await expect(verify).toBeDisabled()
-  await otp.fill('012 345')
-  await expect(otp).toHaveValue('012345')
-  await verify.click()
-  await expect(dialog.getByRole('alert')).toContainText('인증번호가 틀렸거나')
-  await expect(dialog.locator('[name=cohort]')).toHaveCount(0)
+test('외부 계정은 프로필을 요청하지 않고 다시 로그인을 안내한다',async ({page})=>{
+  let requests=0
+  await mockGoogle(page,{id:'outside'},'outside@example.com')
+  await page.route('**/api/alerts',route=>{requests++;return route.abort()})
+  await submitLogin(page)
+  await expect(page.getByRole('alert')).toContainText('중부대학교 Google 계정')
+  await expect(page.getByRole('button',{name:'내 프로필'})).toHaveCount(0)
+  expect(requests).toBe(0)
+})
+
+test('학교 Google 첫 로그인 후 학번과 전공을 선택하고 내 프로필에서 확인한다',async ({page})=>{
+  await mockGoogle(page,{id:'new-student'})
+  let user = {...emptyProfile,configured:false,name:'student@jmail.ac.kr'}
+  await page.route('**/api/alerts',route=>{
+    if(route.request().method()==='POST') user={...user,...route.request().postDataJSON(),configured:true}
+    return route.fulfill({json:{user,alerts:[],subscriptions:[],recommendations:[]}})
+  })
+  await submitLogin(page)
+  const dialog=page.getByRole('dialog')
+  await expect(dialog.getByRole('heading',{name:'내 학교 정보'})).toBeVisible()
+  await expect(dialog.getByRole('button',{name:'나중에 입력할게요'})).toBeVisible()
+  await dialog.locator('[name=cohort]').selectOption('2024')
+  await dialog.locator('[name=major]').fill('정보보호학전공')
+  await dialog.getByRole('button',{name:'저장하고 계속'}).click()
+  await expect(dialog.getByRole('heading',{name:'내 알림',exact:true})).toBeVisible()
+  await dialog.getByRole('button',{name:'닫기'}).click()
+  await page.getByRole('button',{name:'내 프로필'}).click()
+  await expect(dialog.locator('[name=cohort]')).toHaveValue('2024')
+  await expect(dialog.locator('[name=major]')).toHaveValue('정보보호학전공')
+})
+
+test('로그인 없이 이용하면 작성 중인 질문을 유지하고 인증 요청을 보내지 않는다',async ({page})=>{
+  await mockGoogle(page,{id:'guest'})
+  const requests:string[]=[]
+  page.on('request',r=>{if(r.url().includes('/auth/v1/'))requests.push(r.url())})
+  await page.goto('/')
+  const composer=page.getByRole('textbox',{name:'질문 입력'})
+  await composer.fill('장학금 신청 기간')
+  await page.getByRole('button',{name:'로그인',exact:true}).click()
+  const dialog=page.getByRole('dialog',{name:'모루 시작하기'})
+  await dialog.getByRole('button',{name:'로그인 없이 이용하기'}).click()
+  await expect(dialog).toBeHidden()
+  await expect(composer).toHaveValue('장학금 신청 기간')
+  expect(requests).toEqual([])
 })

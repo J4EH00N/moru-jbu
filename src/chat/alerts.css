@@ -149,3 +149,8 @@
   .moru-panel[open] { animation: moru-arrive .22s ease-out }
   @keyframes moru-arrive { from { opacity: 0; translate: 0 12px } }
 }
+
+.moru-panel .moru-google { height: 44px; border-radius: 11px; gap: 10px; font-size: 14px; box-shadow: none }
+.moru-google svg { width: 18px; height: 18px }
+.moru-guest { min-height: 44px; margin-top: -9px; border-radius: 11px; color: var(--moru-detail); font-weight: 500 }
+.moru-guest:hover, .moru-guest:focus-visible { color: var(--popover-foreground); background: var(--accent) }

@@ -30,11 +30,11 @@ npm run dev
 
 수집기는 학교 홈페이지 안내 페이지와 최근 1년간의 공지를 읽습니다. 요청 사이에 1초씩 쉬므로 10분 이상 걸릴 수 있습니다. 공지 원문과 벡터는 로컬의 `server/chat/corpus.json`에 저장합니다. 기존 자료의 벡터만 다시 만들려면 `npm run embed`를 실행하세요.
 
-## 회원가입과 내 알림
+## 학교 로그인과 내 알림
 
-비회원은 바로 질문할 수 있습니다. 화면 상단에서 **로그인** 또는 **회원가입**을 누르세요. 공지 카드에서 **변경되면 알려줘**를 눌러도 로그인 후 해당 공지를 구독하거나 저장할 수 있습니다.
+비회원은 바로 질문할 수 있습니다. 화면 상단에서 **로그인**을 누르세요. 공지 카드에서 **변경되면 알려줘**를 눌러도 로그인 후 해당 공지를 구독하거나 저장할 수 있습니다.
 
-이메일과 비밀번호로 가입하고 처음 로그인하면 학교 정보를 설정할 수 있습니다. 입학 연도, 현재 학년, 캠퍼스, 재학 상태, 학과와 관심 분야는 모두 선택 사항입니다. 전체 학번은 받지 않습니다. **나중에 입력할게요**를 누르고 넘어가도 **내 프로필**에서 다시 설정할 수 있습니다.
+중부대학교 Google 계정(`@jmail.ac.kr`)으로 처음 로그인하면 학교 정보를 설정할 수 있습니다. 입학 연도, 현재 학년, 캠퍼스, 재학 상태, 학과와 관심 분야는 모두 선택 사항입니다. 전체 학번은 받지 않습니다. **나중에 입력할게요**를 누르고 넘어가도 **내 프로필**에서 다시 설정할 수 있습니다.
 
 **내 알림**에서 최근 90일 안에 올라온 맞춤 공지를 최대 5건까지 보여 줍니다. 프로필과 일치하는 표현과 게시일을 기준으로 추천하고, 이미 저장한 글과 신청 마감일이 지난 것으로 확인된 글은 제외합니다. 수집 대상은 고양캠퍼스와 공통 공지입니다. 충청국제캠퍼스를 선택하면 고양 전용 공지를 추천에서 제외합니다. 자세한 신청 자격은 원문에서 확인하세요.
 
@@ -43,7 +43,7 @@ npm run dev
 “수강신청 몇 학점까지 돼?”라고 물으면 [학교 수강신청 안내](https://www.joongbu.ac.kr/menu.es?mid=a10305030100)에서 학번 연도에 맞는 일반학과 기준을 읽습니다. 연도를 고르지 않으면 학번별 범위를 함께 보여 줍니다. 기숙사 신청 기간과 후속 공지 대상에는 재학 상태를 사용합니다. 질문에 학번이나 학생 구분을 직접 적으면 그 조건이 우선합니다.
 
 1. Docker를 실행하고 `npm run db:start`로 로컬 Supabase와 테이블을 준비합니다. 로컬 전용 포트는 54321과 54322입니다. 이 명령은 기존 연결 설정이 없을 때만 `.env.local`에 값을 추가합니다.
-2. 앱을 시작하거나 재시작합니다. 로컬에서 가입할 때는 [로컬 메일함](http://127.0.0.1:54324)에서 6자리 인증번호를 확인하세요. 메일은 외부로 발송되지 않습니다. 번호는 10분 동안 유효하며 1분 뒤에 다시 받을 수 있습니다. 기존 로컬 DB를 쓰고 있다면 `npm run db:stop` 후 `npm run db:start`로 메일함 설정을 반영합니다. 테스트 계정에는 실제 서비스의 비밀번호를 쓰지 마세요.
+2. 로컬의 이메일 인증과 Mailpit은 격리된 DB 통합 테스트 전용입니다. 로그인 화면 테스트는 `npm run test:e2e -- tests/signup.spec.ts`로 Google 응답을 모의합니다.
 3. “편입생인데 기숙사 신청 언제야?”라고 물어본 뒤 첫 공지를 구독해 보세요. 마감일을 오늘로 직접 지정하면 **내 알림**에서 당일 알림을 확인할 수 있습니다. 직접 지정한 날짜는 공지가 바뀌어도 유지됩니다.
 4. 로컬 DB를 종료할 때는 `npm run db:stop`을 사용합니다. DB 연결 설정이 없으면 가입과 알림 메뉴가 숨겨지고 비회원 검색은 계속 동작합니다.
 
@@ -55,13 +55,12 @@ npm run dev
 
 Supabase 프로젝트에 [마이그레이션 폴더](supabase/migrations)의 SQL 파일을 번호순으로 모두 적용합니다. 알림 테이블과 학번 연도, 앱 서버 전용 역할 `moru_app`이 만들어집니다. 로컬 DB의 계정과 구독은 클라우드로 옮겨지지 않습니다.
 
-서버에 아래 환경 변수를 설정합니다. 한 PC에서 두 환경을 구분할 때는 로컬 값을 `.env.local`에 두고 클라우드 값 세 개를 `.env.production.local`에 함께 지정합니다. 이 경우 `npm run dev`는 로컬 DB를, `npm run preview`는 클라우드 DB를 사용합니다. 이메일 인증을 쓰면 Supabase의 Authentication → URL Configuration에 앱 주소를 등록합니다.
+서버에 아래 환경 변수를 설정합니다. 한 PC에서 두 환경을 구분할 때는 로컬 값을 `.env.local`에 두고 클라우드 값 세 개를 `.env.production.local`에 함께 지정합니다. 이 경우 `npm run dev`는 로컬 DB를, `npm run preview`는 클라우드 DB를 사용합니다. Supabase의 Authentication → URL Configuration에 앱 주소를 등록합니다.
 
 - `MORU_SUPABASE_URL`과 `MORU_PUBLISHABLE_KEY`에는 프로젝트 URL과 `sb_publishable_`로 시작하는 공개 키를 사용합니다.
 - `moru_app`은 처음에는 로그인할 수 없습니다. 클라우드에서 이 역할에 별도 비밀번호를 설정하고 로그인을 허용합니다. `MORU_DATABASE_URL`에는 이 역할의 PostgreSQL 연결 문자열을 지정합니다. 세션 풀러를 쓰면 사용자 이름은 `moru_app.<프로젝트 ID>`이고 포트는 5432입니다. [서버 인증서 확인 방법](https://supabase.com/docs/guides/database/psql)에 따라 `sslmode=verify-full`과 `sslrootcert` 경로를 지정하세요. DB 주소와 비밀번호는 `VITE_` 변수에 넣지 마세요.
-- 서울 프로젝트에서 [기본 메일 서비스](https://supabase.com/docs/guides/auth/auth-smtp)를 쓰는 동안에는 서버에 `MORU_EMAIL_MODE=team-link`를 지정합니다. 팀원은 이메일로 받은 인증 링크를 가입한 브라우저에서 엽니다. 일반 학생에게 발송하려면 별도 SMTP가 필요합니다.
-- [무료 프로젝트의 기본 발송 서비스는 인증 메일 양식을 바꿀 수 없습니다.](https://supabase.com/changelog/46599-changes-to-email-template-customisation-on-free-tier) SMTP를 연결한 후 6자리 번호로 전환하려면 Supabase의 가입 확인 메일에 [모루 양식](supabase/templates/confirmation.html)을 적용하고 인증번호 6자리, 유효 시간 600초, 재발송 간격 60초를 설정합니다. 그다음 서버에 `MORU_EMAIL_MODE=code`를 설정하고 재시작합니다. 일반 링크 방식은 `link`입니다.
-- [Google 로그인 설정](https://supabase.com/docs/guides/auth/social-login/auth-google)을 마치고 Supabase에 앱의 반환 주소를 등록한 뒤 `MORU_GOOGLE=1`을 설정합니다. Google 클라이언트 비밀키는 Supabase의 공급자 설정에만 입력합니다.
+- 운영 Supabase에서 이메일 로그인을 끄고 Google만 활성화합니다. Google에 `https://<project-ref>.supabase.co/auth/v1/callback`을 등록하고 클라이언트 정보는 Supabase에만 저장합니다.
+- 마이그레이션 후 Auth Hooks에서 Before User Created에 `public.moru_school_signup`, Custom Access Token에 `public.moru_school_token`을 연결합니다. 학교 주소와 검증된 Google 계정을 확인하며 기존 이메일 가입자도 같은 주소의 학교 Google 계정으로 로그인합니다.
 
 자동 수집에는 쓰기 가능한 자료 폴더와 계속 실행되는 Node 서버가 필요합니다. 같은 자료에 여러 수집기가 동시에 쓰지 않도록 자동 수집은 한 서버에서만 켭니다.
 

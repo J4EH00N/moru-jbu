@@ -1,3 +1,4 @@
+import { isSchoolSession } from '../src/chat/schoolAccount.ts'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { createClient } from '@supabase/supabase-js'
 import { BadInput, createAlertStore } from './alert-store.ts'
@@ -7,10 +8,27 @@ import type { Corpus } from '../src/chat/types.ts'
 export function createAlerts(env: Record<string,string>, file: string, read: () => Corpus) {
   const { MORU_SUPABASE_URL: url, MORU_PUBLISHABLE_KEY: key, MORU_DATABASE_URL: connection } = env
   if (!url || !key || !connection) return
-  const emailMode = env.MORU_EMAIL_MODE || (new URL(url).hostname === '127.0.0.1' ? 'code' : 'link')
-  if (!['link','team-link','code'].includes(emailMode)) throw Error('MORU_EMAIL_MODE 설정을 확인하세요.')
   if (!key.startsWith('sb_publishable_')) throw Error('MORU_PUBLISHABLE_KEY에는 Supabase 공개 키만 사용할 수 있습니다.')
   const auth = createClient(url, key, {auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } }).auth
+  // Cache public provider flags, never provider credentials.
+  let providers: Promise<{google:boolean}> | undefined
+  let expires = 0
+  function socialProviders() {
+    if (!providers || Date.now() >= expires) {
+      expires = Date.now() + 60000
+      providers = fetch(new URL('/auth/v1/settings', url), {
+        headers: {apikey: key!}, signal: AbortSignal.timeout(2000),
+      }).then(async response => {
+        if (!response.ok) throw Error('Auth settings unavailable')
+        const {external} = await response.json()
+        return {google: external?.google === true}
+      }).catch(() => {
+        expires = Date.now() + 5000
+        return {google:false}
+      })
+    }
+    return providers
+  }
   const store = createAlertStore(connection)
   let synced: Corpus | undefined
   let syncing: Promise<void> | undefined
@@ -42,7 +60,7 @@ export function createAlerts(env: Record<string,string>, file: string, read: () 
     const token = req.headers.authorization?.match(/^Bearer ([^\s]+)$/)?.[1]
     if (!token) return null
     const { data: { user }, error } = await auth.getUser(token)
-    return error ? null : user
+    return !error && user && isSchoolSession(user, token) ? user : null
   }
 
   async function remember(req: IncomingMessage, question: string, answer: string) {
@@ -55,7 +73,7 @@ export function createAlerts(env: Record<string,string>, file: string, read: () 
       res.writeHead(status, { 'Content-Type':'application/json; charset=utf-8', 'Cache-Control':'no-store' })
       res.end(JSON.stringify(data))
     }
-    if (req.method === 'GET' && req.url === '/config') return reply({ url, key, google: env.MORU_GOOGLE === '1', emailMode })
+    if (req.method === 'GET' && req.url === '/config') return reply({ url, key, ...await socialProviders() })
     const history = req.method === 'GET' && req.url === '/history'
     if (!history && (req.url !== '/' || !['GET','POST'].includes(req.method ?? ''))) return reply({}, 404)
     const user = await currentUser(req)

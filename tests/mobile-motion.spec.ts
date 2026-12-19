@@ -1,19 +1,15 @@
+import { mockGoogle, submitLogin } from './school-login.ts'
 import { test, expect, type Page } from '@playwright/test'
 
 const button = (page:Page, name:string) => page.getByRole('button',{name, exact:true})
 
 async function mockAccount(page:Page) {
-  const user = {id:'student',email:'student@example.com',configured:true,historyEnabled:false,
+  const user = {id:'student',email:'student@jmail.ac.kr',configured:true,historyEnabled:false,
     campus:'고양창의캠퍼스',grade:'3',major:'정보보호학전공',cohort:2024,group:'재학생',interests:['기숙사']}
   const recommendations = ['생활관 관생 모집','방학 중 잔류 신청','생활관 추가 모집','기숙사비 환불 규정'].map((title,i) =>
     ({title,url:'https://www.joongbu.ac.kr/notice/'+i,date:'2026-12-17',reasons:['기숙사']}))
   const subscriptions = [{...recommendations[1],id:1,watching:false,groupName:user.group}]
-  await page.route('**/api/alerts/config',route => route.fulfill({json:{
-    url:new URL(route.request().url()).origin,key:'sb_publishable_test',emailMode:'code',google:false,
-  }}))
-  await page.route('**/auth/v1/token*',route => route.fulfill({json:{
-    access_token:'mock-test',refresh_token:'mock-refresh',expires_in:3600,token_type:'bearer',user,
-  }}))
+  await mockGoogle(page,user)
   await page.route('**/api/alerts',route => {
     if (route.request().method()==='POST') {
       const body = route.request().postDataJSON()
@@ -24,12 +20,9 @@ async function mockAccount(page:Page) {
 }
 
 async function inbox(page:Page) {
-  await page.goto('/')
-  await button(page,'로그인').click()
+  await submitLogin(page)
   const dialog = page.getByRole('dialog')
-  await dialog.locator('[name=email]').fill('student@example.com')
-  await dialog.locator('[name=password]').fill('demo-password')
-  await dialog.getByRole('button',{name:'로그인',exact:true}).click()
+  await expect(button(page,'내 알림')).toBeVisible()
   await expect(dialog).toBeHidden()
   await button(page,'내 알림').click()
   return dialog
@@ -67,16 +60,15 @@ test('알림의 공지를 펼치고 저장하면 모바일에서 저장한 항�
   }
 })
 
-test('모바일 패널만 끌어 닫을 수 있고 짧게 끌면 입력을 유지한다', async ({page,isMobile}) => {
+test('모바일 패널만 끌어 닫을 수 있고 짧게 끌면 로그인 창을 유지한다', async ({page,isMobile}) => {
   await page.goto('/')
   await button(page,'로그인').click()
   const dialog = page.getByRole('dialog')
-  const email = dialog.locator('[name=email]')
-  await email.fill('student@example.com')
+  const google = button(page,'학교 Google 계정으로 계속하기')
   const header = dialog.locator('.moru-head')
   if (!isMobile) {
-    await header.dragTo(email)
-    await expect(email).toHaveValue('student@example.com')
+    await header.dragTo(google)
+    await expect(google).toBeVisible()
     await expect(dialog).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(dialog).toBeHidden()
@@ -94,14 +86,14 @@ test('모바일 패널만 끌어 닫을 수 있고 짧게 끌면 입력을 유�
   await expect.poll(async () => (await header.boundingBox())!.y).toBeGreaterThan(box.y+10)
   await touch('touchEnd')
   await expect(dialog).not.toHaveAttribute('data-moving','')
-  await expect(email).toHaveValue('student@example.com')
+  await expect(google).toBeVisible()
   await touch('touchStart',0)
   await touch('touchMove',144)
   await touch('touchEnd')
   await expect(dialog).toBeHidden()
-  await button(page,'회원가입').tap()
+  await button(page,'로그인').tap()
   await expect(dialog).toBeVisible()
-  await expect(dialog.locator('[name=email]')).toHaveValue('')
+  await expect(google).toBeVisible()
   await dialog.getByRole('button',{name:'닫기'}).tap()
   await expect(dialog).toBeHidden()
 })

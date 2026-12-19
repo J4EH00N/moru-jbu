@@ -1,20 +1,16 @@
+import { mockGoogle, submitLogin } from './school-login.ts'
 import { expect, test, type Page } from '@playwright/test'
 
 async function mockAccount(page: Page, historyEnabled = true) {
   const user = {
-    id: 'student', email: 'student@example.com', configured: true, historyEnabled,
+    id: 'student', email: 'student@jmail.ac.kr', configured: true, historyEnabled,
     campus: '고양창의캠퍼스', grade: '3', group: '재학생', cohort: 2024, interests: [], major: '정보보호학전공',
   }
   let records = [
     {id: 2, created: Date.now(), question: '방학 중 잔류 신청', answer: '학생생활관으로 문의하세요.\nhttps://www.joongbu.ac.kr/notice'},
     {id: 1, created: Date.now() - 86400000, question: '교내 장학금', answer: '장학 공지를 확인하세요.'},
   ]
-  await page.route('**/api/alerts/config', route => route.fulfill({json: {
-    url: new URL(route.request().url()).origin, key: 'sb_publishable_test', emailMode: 'code', google: false,
-  }}))
-  await page.route('**/auth/v1/token*', route => route.fulfill({json: {
-    access_token: 'mock-test', refresh_token: 'mock-refresh', expires_in: 3600, token_type: 'bearer', user,
-  }}))
+  await mockGoogle(page,user)
   await page.route('**/api/alerts', route => {
     if (route.request().method() === 'POST') {
       const body = route.request().postDataJSON()
@@ -33,18 +29,10 @@ async function mockAccount(page: Page, historyEnabled = true) {
   })
 }
 
-async function submitLogin(page: Page) {
-  await page.goto('/')
-  await page.getByRole('button', {name:'로그인'}).click()
-  const dialog = page.getByRole('dialog')
-  await dialog.locator('[name=email]').fill('student@example.com')
-  await dialog.locator('[name=password]').fill('demo-password')
-  await dialog.getByRole('button', {name:'로그인'}).click()
-}
-
 async function signIn(page: Page, historyEnabled = true) {
   await mockAccount(page, historyEnabled)
   await submitLogin(page)
+  await expect(page.getByRole('button',{name:'내 프로필'})).toBeVisible()
   await expect(page.getByRole('dialog')).toBeHidden()
 }
 

@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useAuiState } from '@assistant-ui/react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { Bell, BellRing, Bookmark, CalendarDays, Check, ChevronLeft, PanelLeftClose, PanelLeftOpen, UserRound, X } from 'lucide-react'
@@ -10,13 +10,14 @@ import { Groups, SchoolProfile } from './AccountPanels.tsx'
 import { ThemeMenu } from './ThemeMenu.tsx'
 import { useMobileSheet } from './useMobileSheet.ts'
 import { InboxEmpty, InboxSections, type InboxTab } from './InboxSections.tsx'
-import { emailError, SignupConfirmation, type Confirmation } from './SignupCode.tsx'
+import { schoolDomain, isSchoolSession } from './schoolAccount.ts'
+import { GoogleIcon } from './SocialLogin.tsx'
 import './alerts.css'
 import './mobile.css'
 
 type Target = Pick<Source, 'url' | 'title'> & { group: Group }
-type Connection = { client: SupabaseClient; google: boolean; emailMode: 'link' | 'team-link' | 'code' }
-type Panel = 'login' | 'register' | 'verify' | 'profile' | 'inbox'
+type Connection = { client: SupabaseClient; google: boolean }
+type Panel = 'login' | 'profile' | 'inbox'
 const empty: Dashboard = { subscriptions: [], alerts: [], recommendations: [] }
 const Center = createContext<{
   data: Dashboard
@@ -32,9 +33,9 @@ const retryDelays = [2000, 5000, 15000]
 async function connect() {
   const response = await fetch('/api/alerts/config', {signal: AbortSignal.timeout(10000)})
   if (!response.ok) throw Error('로그인 설정을 불러오지 못했어요.')
-  const {url, key, google, emailMode} = await response.json()
+  const {url, key, google} = await response.json()
   const {createClient} = await import('@supabase/supabase-js')
-  return {client: createClient(url, key, { auth: { flowType: 'pkce' } }), google, emailMode}
+  return {client: createClient(url, key, { auth: { flowType: 'pkce' } }), google}
 }
 
 async function request(token: string, body?: object): Promise<Dashboard> {
@@ -94,10 +95,7 @@ export function AccountMenu() {
           {unread > 0 && <span className="moru-count">{unread}</span>}
         </button>
         <button className="moru-me" onClick={()=>ctx.open(undefined,'profile')}><UserRound size={17}/>내 프로필</button>
-      </> : <>
-        <button onClick={()=>ctx.open(undefined,'login')}>로그인</button>
-        <button className="moru-join" onClick={()=>ctx.open(undefined,'register')}>회원가입</button>
-      </>)}
+      </> : <button className="moru-join" onClick={()=>ctx.open(undefined,'login')}>로그인</button>)}
       <ThemeMenu />
     </nav>
     {ctx?.token && <aside id="moru-history" className="moru-history-panel" aria-label="대화 기록"
@@ -144,9 +142,6 @@ export function AlertCenter({ children }: {children: ReactNode}) {
   const [loadError, setLoadError] = useState('')
   const refreshDashboard = useRef<() => void>(() => {})
   const [tip, setTip] = useState('')
-  const [pending, setPending] = useState<Confirmation>()
-  const register = panel === 'register'
-  const useCode = service?.emailMode === 'code'
   const dialog = useRef<HTMLDialogElement>(null)
   const sheet = useMobileSheet(dialog, busy)
   const [tab, setTab] = useState<InboxTab>('news')
@@ -161,7 +156,7 @@ export function AlertCenter({ children }: {children: ReactNode}) {
     setError('')
     setTip('')
     setTarget(next)
-    setPanel(page==='register' && pending ? 'verify' : page)
+    setPanel(page)
     setShowAll(false)
     if (!dialog.current?.open) dialog.current?.showModal()
   }
@@ -188,8 +183,21 @@ export function AlertCenter({ children }: {children: ReactNode}) {
     connection.then(result => {
       if (closed) return
       setService(result)
+      if (sessionStorage.getItem(pendingKey) && /[?#&]error=/.test(location.href)) {
+        sessionStorage.removeItem(pendingKey)
+        history.replaceState(null, '', location.pathname)
+        open(undefined,'login')
+        setError('로그인이 완료되지 않았어요. 학교 Google 계정을 선택해 주세요.')
+      }
       const { data: {subscription} } = result.client.auth.onAuthStateChange((event, session) => {
         if (closed) return
+        if (session && !isSchoolSession(session.user, session.access_token)) {
+          sessionStorage.removeItem(pendingKey)
+          open(undefined,'login')
+          setError('중부대학교 Google 계정으로 다시 로그인해 주세요.')
+          setTimeout(() => void result.client.auth.signOut({scope:'local'}), 0)
+          session = null
+        }
         const id = session?.user.id ?? ''
         if (who.current !== id) {
           serial.current++
@@ -204,13 +212,12 @@ export function AlertCenter({ children }: {children: ReactNode}) {
           who.current = id
         }
         setToken(session?.access_token ?? '')
-        if (session) setPending(undefined)
         if (event === 'SIGNED_IN' || event === 'INITIAL_SESSION') {
           const stored = sessionStorage.getItem(pendingKey)
           if (session && stored) {
             sessionStorage.removeItem(pendingKey)
             const next = JSON.parse(stored)
-            open(next ?? undefined)
+            open(next ?? undefined, next ? 'inbox' : 'login')
           }
         }
       })
@@ -264,7 +271,7 @@ export function AlertCenter({ children }: {children: ReactNode}) {
       setTip('')
       setError('')
       if (!dialog.current?.open) open(undefined,'profile')
-    } else if (!target && (panel==='login' || panel==='register' || panel==='verify')) {
+    } else if (!target && panel==='login') {
       dialog.current?.close()
     }
   },[user,panel,target])
@@ -292,27 +299,18 @@ export function AlertCenter({ children }: {children: ReactNode}) {
     }
   })
 
-  const login = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    const fields = new FormData(event.currentTarget)
-    const credentials = {email: String(fields.get('email')).trim(), password: String(fields.get('password'))}
-    void run(async () => {
-      if (register && credentials.password !== fields.get('confirmPassword')) throw Error('비밀번호가 서로 달라요. 다시 확인해 주세요.')
-      const auth = service!.client.auth
-      const {data, error} = register
-        ? await auth.signUp({...credentials, options:useCode ? undefined : {emailRedirectTo:location.origin}})
-        : await auth.signInWithPassword(credentials)
-      if (error?.code === 'email_not_confirmed' || (!error && register && !data.session)) {
-        const sentAt = register ? Date.now() : pending?.email === credentials.email ? pending.sentAt : null
-        if (!useCode && target) sessionStorage.setItem(pendingKey,JSON.stringify(target))
-        setPending({email:credentials.email,sentAt})
-        setPanel('verify')
-        return
-      }
-      if (error) throw Error(emailError(error,register
-        ? '가입하지 못했어요. 이메일과 비밀번호를 확인해 주세요.' : '이메일과 비밀번호를 확인해 주세요.'))
-    })
-  }
+  const login = () => run(async () => {
+    sessionStorage.setItem(pendingKey, JSON.stringify(target ?? null))
+    try {
+      const {error} = await service!.client.auth.signInWithOAuth({
+        provider:'google', options:{redirectTo:location.origin, queryParams:{hd:schoolDomain, prompt:'select_account'}},
+      })
+      if (error) throw error
+    } catch {
+      sessionStorage.removeItem(pendingKey)
+      throw Error('Google 로그인에 연결하지 못했어요.')
+    }
+  })
   const signOut = () => run(async () => {
     const {error} = await service!.client.auth.signOut({scope:'local'})
     if (error) throw Error('로그아웃하지 못했어요.')
@@ -320,10 +318,8 @@ export function AlertCenter({ children }: {children: ReactNode}) {
     dialog.current?.close()
   })
 
-  const verifying = panel==='verify' && pending
   const mobileInbox = sheet.mobile && user && !profile && !target
-  const step = !token ? (verifying ? 2 : register ? 1 : 0) : user && !user.configured ? 3 : 0
-  const title = !token ? (verifying ? '이메일 인증' : register ? '회원가입' : '로그인') :
+  const title = !token ? '모루 시작하기' :
     profile ? (user.configured ? '내 프로필' : '내 학교 정보') : target ? '공지 알림 설정' : '내 알림'
   return <Center.Provider value={service || connectionFailed
     ? {data,open,token,thread,reconnect:connectionFailed ? reconnect : undefined} : null}>
@@ -336,39 +332,26 @@ export function AlertCenter({ children }: {children: ReactNode}) {
           {user && target && user.configured &&
             <button aria-label="내 알림으로" onClick={() => open()}><ChevronLeft size={20}/></button>}
           <h2 id="moru-heading">{title}</h2>
-          {!!step && <span className="moru-stage">{step} / 3</span>}
           <button aria-label="닫기" onClick={e => sheet.dismiss(e.detail)}><X size={20}/></button>
         </div>
-        {!!step && <div className="moru-progress" aria-hidden><i/><i className={step>=2?'complete':''}/><i className={step===3?'complete':''}/></div>}
         {tip && !mobileInbox && <p className="moru-tip" role="status">{tip}</p>}
         {token && loadError && <div className="moru-row moru-error" role="alert">
           <span>{loadError}</span>
           <button type="button" onClick={() => refreshDashboard.current()}>다시 시도</button>
         </div>}
         {error && !profile && <p className="moru-error" role="alert">{error}</p>}
-        {!token && verifying && service ? <SignupConfirmation client={service.client} byCode={useCode} pending={verifying} busy={busy} run={run}
-          changeEmail={()=>{sessionStorage.removeItem(pendingKey);setPending(undefined);open(target,'register')}}
-          resent={next=>{setPending(next);setTip(useCode ? '가장 최근에 받은 인증번호를 입력해 주세요.' : '인증 메일을 다시 보냈어요.')}} />
-        : !token ? <>
-          <p className="moru-muted">{register ? (service?.emailMode === 'team-link'
-            ? '지금은 Supabase 팀에 등록된 이메일로만 가입할 수 있어요. 메일의 인증 링크를 열어 주세요.'
-            : '이메일을 인증한 뒤 학번과 관심 분야를 선택할 수 있어요.')
-            : target ? '로그인하면 이 공지의 변경 소식을 받을 수 있어요.' : '저장한 공지와 내게 맞는 학교 소식을 확인하세요.'}</p>
+        {!token ? <>
           {target && <p className="moru-selected">{target.title}</p>}
-          {service?.google && <Button variant="outline" className="w-full" disabled={busy} onClick={() => run(async () => {
-            sessionStorage.setItem(pendingKey, JSON.stringify(target ?? null))
-            const {error} = await service.client.auth.signInWithOAuth({provider:'google',options:{redirectTo:location.origin}})
-            if (error) throw Error('Google 로그인에 연결하지 못했어요.')
-          })}>Google로 계속하기</Button>}
-          <form onSubmit={login} key={String(register)} className="moru-form">
-            <label>이메일<input name="email" type="email" autoComplete="email" placeholder="student@example.com" required /></label>
-            <label>비밀번호<input name="password" type="password" autoComplete={register?'new-password':'current-password'} minLength={8} maxLength={128} placeholder="8자 이상" required /></label>
-            {register && <label>비밀번호 확인<input name="confirmPassword" type="password" autoComplete="new-password" minLength={8} maxLength={128} placeholder="같은 비밀번호를 입력하세요" required/></label>}
-            <Button type="submit" disabled={busy}>{busy ? '잠시만 기다려 주세요' : register ? (useCode ? '인증번호 받기' : '인증 메일 받기') : '로그인'}</Button>
-          </form>
-          <button className="moru-link" disabled={busy} onClick={() => open(target,register?'login':'register')}>
-            {register ? '이미 계정이 있나요? 로그인' : '처음 오셨나요? 회원가입'}
-          </button>
+          <p className="moru-muted">중부대학교 계정(@{schoolDomain})으로 로그인하고<br/>
+            {target ? '이 공지의 변경 소식을 받아보세요.' : '나에게 필요한 학교 소식을 받아보세요.'}
+          </p>
+          {service?.google ? <Button type="button" variant="outline" className="moru-google" disabled={busy} onClick={login}>
+            <GoogleIcon />학교 Google 계정으로 계속하기
+          </Button> : <button className="moru-link" onClick={() => {connection = undefined; reconnect()}}>Google 로그인 다시 연결</button>}
+          <button type="button" className="moru-guest" disabled={busy} onClick={e => {
+            sessionStorage.removeItem(pendingKey)
+            sheet.dismiss(e.detail)
+          }}>로그인 없이 이용하기</button>
         </> : !user ? <div className="moru-row">
           {!loadError && <span role="status">알림을 불러오고 있어요.</span>}
           <button onClick={signOut}>로그아웃</button>

@@ -1,10 +1,10 @@
-﻿"""Build and check a self-contained Node 24 search deployment without credentials."""
+"""Build and check a self-contained Node 24 search deployment without credentials."""
 import json, os, subprocess, tempfile, zipfile, time, urllib.request
 from pathlib import Path
 
 out = Path('_workspace/moru-search.zip')
 out.parent.mkdir(exist_ok=True)
-env = {**os.environ, 'VITE_SEARCH_ONLY':'1', 'VITE_ONBOARDING_URL':'https://moru-onboarding.vercel.app'}
+env = {**os.environ, 'VITE_ONBOARDING_URL':'https://moru-onboarding.vercel.app'}
 subprocess.run(['npm.cmd' if os.name=='nt' else 'npm','run','build'], env=env, check=True)
 corpus = json.loads(Path('server/chat/corpus.json').read_text(encoding='utf8'))
 assert corpus['docs']
@@ -13,10 +13,28 @@ for doc in corpus['docs']:
 with zipfile.ZipFile(out,'w',zipfile.ZIP_DEFLATED) as z:
     z.writestr('package.json',json.dumps({'type':'module','scripts':{'start':'node server/search-server.ts'}}))
     z.writestr('server/chat/corpus.json',json.dumps(corpus,ensure_ascii=False))
-    for folder,names in [('server','search-server chat corpus embed notice-answer guides'),
-                         ('src/chat','alerts match question search summary')]:
+    for folder,names in [('server','search-server chat corpus embed notice-answer guides alerts alert-store feedback notice-tracking recommendations refresh-notices'),
+                         ('src/chat','schoolAccount alerts match question search summary feedback')]:
         for name in names.split():
             z.write(f'{folder}/{name}.ts')
+    z.write('scripts/crawl-school.ts')
+    # Include only the public CA certificate, never the DB connection string.
+    ca = Path('supabase/prod-ca-2021.crt.local').read_text()
+    if not ca.startswith('-----BEGIN CERTIFICATE-----') or 'PRIVATE KEY' in ca:
+        raise ValueError('Expected the public Supabase CA certificate')
+    z.writestr('supabase/prod-ca-2021.crt.local', ca)
+    lock = json.loads(Path('package-lock.json').read_text())
+    deps = {k: lock['packages']['']['dependencies'][k] for k in ['@supabase/supabase-js', 'pg']}
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        lock['packages'][''] = {'dependencies': deps}
+        (root/'package.json').write_text(json.dumps({'dependencies': deps}))
+        (root/'package-lock.json').write_text(json.dumps(lock))
+        subprocess.run(['npm.cmd' if os.name=='nt' else 'npm','ci','--omit=dev',
+                        '--ignore-scripts','--no-audit','--no-fund'],cwd=tmp,check=True)
+        for file in (root/'node_modules').rglob('*'):
+            if file.is_file() and file.name != '.package-lock.json':
+                z.write(file, file.relative_to(root))
     for name in ['contacts','topics']:
         z.write(f'src/chat/data/{name}.json')
     for file in Path('dist').rglob('*'):
@@ -25,7 +43,7 @@ with zipfile.ZipFile(out,'w',zipfile.ZIP_DEFLATED) as z:
 with tempfile.TemporaryDirectory() as folder:
     with zipfile.ZipFile(out) as z:
         z.extractall(folder)
-    app = subprocess.Popen(['node','server/search-server.ts'], cwd=folder, env={**os.environ,'PORT':'49327'})
+    app = subprocess.Popen(['node','server/search-server.ts'], cwd=folder, env={**{k:v for k,v in os.environ.items() if not k.startswith('MORU_')},'PORT':'49327'})
     try:
         url='http://127.0.0.1:49327'
         for i in range(30):

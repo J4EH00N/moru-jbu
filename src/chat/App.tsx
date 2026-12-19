@@ -76,7 +76,6 @@ const adapterFor = (group: Group, cohort: number | null, historyToken?: string):
 })
 
 export function App() {
-  if (import.meta.env.VITE_SEARCH_ONLY === '1') return <Chat />
   return <AlertCenter><Chat /></AlertCenter>
 }
 
