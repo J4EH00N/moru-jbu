@@ -221,3 +221,32 @@
   from { opacity: 0; transform: translateY(5px); }
   to { opacity: 1; transform: translateY(0); }
 }
+
+.moru-skeleton {
+  flex: 1;
+  margin: 12px;
+  height: 40px;
+  background: linear-gradient(var(--muted),var(--muted)) 0 0 / 78% 12px no-repeat,
+              linear-gradient(var(--muted),var(--muted)) 0 24px / 45% 10px no-repeat;
+}
+.moru-count { overflow: hidden; font-variant-numeric: tabular-nums }
+.moru-fresh .moru-done { display: inline; vertical-align: -3px; margin-right: 4px }
+.moru-feedback-actions button[aria-busy=true] { position: relative; color: transparent; transition: none }
+.moru-feedback-actions button[aria-busy=true]::after {
+  content: ""; position: absolute; width: 14px; height: 14px; border-radius: 50%;
+  border: 2px solid var(--primary-foreground); border-right-color: transparent;
+}
+.moru-feedback-actions button[type=button][aria-busy=true]::after { border-color: var(--foreground); border-right-color: transparent }
+@media (prefers-reduced-motion: no-preference) {
+  .moru-skeleton { animation: moru-wait 1s ease-in-out infinite alternate }
+  .moru-done path { stroke-dasharray: 26; animation: moru-draw 280ms ease-out }
+  .moru-count > span { animation: moru-roll 180ms ease-out }
+  .moru-record[open] > p { animation: moru-unfold 160ms ease-out }
+  .moru-form input:user-invalid { animation: moru-invalid 220ms ease-out }
+  .moru-feedback-actions button[aria-busy=true]::after { animation: spin 800ms linear infinite }
+  @keyframes moru-wait { to { opacity: .45 } }
+  @keyframes moru-draw { from { stroke-dashoffset: 26 } }
+  @keyframes moru-roll { from { translate: 0 85% } }
+  @keyframes moru-unfold { from { opacity: 0; translate: 0 -4px } }
+  @keyframes moru-invalid { 25%,75% { translate: -3px } 50% { translate: 3px } }
+}

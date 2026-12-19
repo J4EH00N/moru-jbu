@@ -43,7 +43,8 @@
 .moru-feedback [role=alert], .moru-vote-error { font-size: 13px; color: var(--moru-danger) }
 .moru-feedback-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 6px; margin-top: 12px }
 .moru-feedback-actions button { cursor: pointer }
-.moru-feedback-actions button:nth-last-child(3) { margin-right: auto; color: var(--moru-danger) }
+.moru-feedback-actions button:nth-last-child(3) { margin-right: auto }
+.moru-feedback-actions button:nth-last-child(3):not([aria-busy=true]) { color: var(--moru-danger) }
 @media (pointer: coarse) {
   .moru-vote { width: 40px; height: 40px; margin-left: -4px }
   .moru-feedback textarea { font-size: 16px }

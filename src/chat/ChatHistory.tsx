@@ -82,7 +82,7 @@ export function ChatHistory({token, visible, enabled, settings, remove}: History
         {error === 'load' ? '기록을 불러오지 못했어요.' : '삭제하지 못했어요. 잠시 후 다시 시도해 주세요.'}
         <button onClick={() => { setError(undefined); setRetry(n => n + 1) }}>새로고침</button>
       </p>}
-      {!items ? !error && <p role="status">기록을 불러오고 있어요.</p> :
+      {!items ? !error && <div className="moru-skeleton" role="status"><span className="sr-only">기록을 불러오고 있어요.</span></div> :
         !items.length ? <div className="moru-history-empty">
           <MessageSquare size={22} aria-hidden />
           <strong>저장된 대화가 없어요</strong>

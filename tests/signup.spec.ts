@@ -48,6 +48,8 @@ test('학교 Google 첫 로그인 후 학번과 전공을 선택하고 내 프�
   await expect(dialog.getByRole('heading',{name:'내 알림',exact:true})).toBeVisible()
   await dialog.getByRole('button',{name:'닫기'}).click()
   await page.getByRole('button',{name:'내 프로필'}).click()
+  // 이전 패널에서 뒤늦게 도착한 close 이벤트가 새 화면을 덮으면 안 된다.
+  await dialog.dispatchEvent('close')
   await expect(dialog.locator('[name=cohort]')).toHaveValue('2024')
   await expect(dialog.locator('[name=major]')).toHaveValue('정보보호학전공')
 })

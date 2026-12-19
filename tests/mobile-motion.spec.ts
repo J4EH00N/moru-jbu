@@ -49,8 +49,23 @@ test('알림의 공지를 펼치고 저장하면 모바일에서 저장한 항�
   await button(page,'추천 접기').click()
   await expect(extra).toBeHidden()
   await button(page,'알림 설정').first().click()
-  await button(page,'알림 저장').click()
+  let finish!: () => void
+  const pending = new Promise<void>(resolve => { finish = resolve })
+  await page.route('**/api/alerts', async route => {
+    if (route.request().method() === 'POST') await pending
+    await route.fallback()
+  })
+  const save = button(page,'알림 저장')
+  const width = (await save.boundingBox())!.width
+  await save.click()
+  try {
+    await expect(save).toHaveAttribute('aria-busy','true')
+    await expect(save).toBeDisabled()
+    expect((await save.boundingBox())!.width).toBe(width)
+    await expect(dialog.locator('[data-saved]')).toHaveCount(0)
+  } finally { finish() }
   await expect(dialog.getByRole('status')).toContainText('변경 소식')
+  await expect(dialog.locator('[data-saved] .moru-done')).toBeVisible()
   if (isMobile) {
     await expect(dialog.getByRole('tab',{name:'저장한 공지'})).toHaveAttribute('aria-selected','true')
     await expect(dialog.getByRole('tabpanel').getByRole('button').first()).toContainText('생활관 관생 모집')

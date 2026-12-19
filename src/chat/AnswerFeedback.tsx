@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Check, ThumbsDown, ThumbsUp } from 'lucide-react'
+import { Check, LoaderCircle, ThumbsDown, ThumbsUp } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { feedbackNoteLimit, feedbackReasons, type FeedbackReason, type Vote } from './feedback.ts'
 import './feedback.css'
@@ -11,7 +11,8 @@ export function AnswerFeedback({ id }: {id: string}) {
   const [open, setOpen] = useState(false)
   const [reason, setReason] = useState<FeedbackReason>()
   const [note, setNote] = useState('')
-  const [busy, setBusy] = useState(false)
+  const [sending, setSending] = useState<'up' | 'down' | 'cancel'>()
+  const busy = !!sending
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const form = useRef<HTMLFormElement>(null)
@@ -40,7 +41,7 @@ export function AnswerFeedback({ id }: {id: string}) {
 
   async function submit(next: Vote | null) {
     if (busy) return
-    setBusy(true)
+    setSending(next?.rating ?? (open ? 'cancel' : 'up'))
     setError('')
     setNotice('')
     try {
@@ -61,15 +62,15 @@ export function AnswerFeedback({ id }: {id: string}) {
     } catch {
       setError('의견을 저장하지 못했어요. 다시 시도해 주세요.')
     } finally {
-      setBusy(false)
+      setSending(undefined)
     }
   }
 
   return <>
     <Button type="button" variant="ghost" size="icon" className="moru-vote" aria-disabled={busy}
-      aria-label="도움이 됐어요" title={liked ? '평가 취소' : '도움이 됐어요'} aria-pressed={liked}
+      aria-busy={sending === 'up'} aria-label="도움이 됐어요" title={liked ? '평가 취소' : '도움이 됐어요'} aria-pressed={liked}
       onClick={() => submit(liked ? null : {rating:'up'})}>
-      <ThumbsUp aria-hidden strokeWidth={1.7} />
+      {sending === 'up' ? <LoaderCircle className="animate-spin" aria-hidden /> : <ThumbsUp aria-hidden strokeWidth={1.7} />}
     </Button>
     <Button type="button" ref={downButton} variant="ghost" size="icon" className="moru-vote" aria-disabled={busy}
       aria-label="도움이 안 됐어요" title={disliked ? '의견 수정 또는 취소' : '도움이 안 됐어요'}
@@ -77,7 +78,7 @@ export function AnswerFeedback({ id }: {id: string}) {
       <ThumbsDown aria-hidden strokeWidth={1.7} />
     </Button>
     <span className="moru-vote-status" aria-live="polite">
-      {notice && <><Check aria-hidden size={14} /><span className="max-[380px]:sr-only">{notice}</span></>}
+      {notice && <><Check className="moru-done" aria-hidden size={14} /><span className="max-[380px]:sr-only">{notice}</span></>}
     </span>
     {!open && error && <p role="alert" className="moru-vote-error">{error}</p>}
     {open && <form className="moru-feedback" ref={form} aria-label="답변 피드백"
@@ -97,9 +98,9 @@ export function AnswerFeedback({ id }: {id: string}) {
           대화 원문은 보내지 않아요. 학번이나 연락처는 적지 마세요.</p>
         {error && <p role="alert">{error}</p>}
         <div className="moru-feedback-actions">
-          {disliked && <Button type="button" variant="ghost" size="sm" onClick={() => submit(null)}>평가 취소</Button>}
+          {disliked && <Button type="button" variant="ghost" size="sm" aria-busy={sending === 'cancel'} onClick={() => submit(null)}>평가 취소</Button>}
           <Button type="button" variant="ghost" size="sm" onClick={toggleForm}>닫기</Button>
-          <Button type="submit" size="sm" disabled={!reason || busy}>{busy ? '저장 중' : disliked ? '수정하기' : '의견 보내기'}</Button>
+          <Button type="submit" size="sm" aria-busy={sending === 'down'} disabled={!reason || busy}>{disliked ? '수정하기' : '의견 보내기'}</Button>
         </div>
       </fieldset>
     </form>}
