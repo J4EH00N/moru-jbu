@@ -31,7 +31,7 @@ export function createAlertStore(connectionString: string) {
       const subs = (await client.query<Subscription>(`select ${fields} from moru.subscriptions where watching for update`)).rows
       const changes = []
       for (const doc of incoming.values()) {
-        const digest = createHash('sha256').update(doc.title + '\n' + doc.text.replace(/\s+/g, ' ')).digest('hex')
+        const digest = createHash('sha256').update(doc.title + '\n' + (doc.poster ?? doc.text.replace(/\s+/g, ' '))).digest('hex')
         if (previous.get(doc.url) !== digest) changes.push({ url: doc.url, title: doc.title, board: doc.board, posted: doc.date, digest })
       }
       const { rows } = await client.query(`insert into moru.notice_versions(url,title,board,posted,digest)
@@ -156,10 +156,15 @@ export function createAlertStore(connectionString: string) {
     const { rows } = await db.query(`select url,latest_url from moru.subscriptions where watching`)
     return new Set<string>(rows.flatMap(r => [r.url, r.latest_url]))
   }
+  async function claimRefresh(ticket: string) {
+    const result = await db.query(`delete from moru.refresh_ticket
+      where ticket=$1 and issued_at > now() - interval '4 minutes' returning issued_at`, [ticket])
+    return result.rowCount === 1
+  }
   async function hasPreferences() {
     return (await db.query(`select exists(select 1 from moru.profiles where major <> '' or grade <> '' or
       student_group <> '' or cohort is not null or campus <> '' or cardinality(interests)>0) as enabled`)).rows[0].enabled
   }
   const feedback = createFeedback((id, answer, vote) => saveFeedback(db, id, answer, vote))
-  return { sync, remind, dashboard, change, tracked, hasPreferences, remember, history, feedback, close: () => db.end() }
+  return { claimRefresh, sync, remind, dashboard, change, tracked, hasPreferences, remember, history, feedback, close: () => db.end() }
 }

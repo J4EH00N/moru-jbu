@@ -39,15 +39,18 @@ export function createAlerts(env: Record<string,string>, file: string, read: () 
     return syncing
   }
   let collecting = false
-  async function refresh() {
+  async function refresh(scheduled = false) {
     if (collecting) return
     collecting = true
     try {
       await sync()
       const tracked = await store.tracked()
-      if (tracked.size || await store.hasPreferences()) await refreshNotices(file, read, tracked)
+      const report = scheduled || tracked.size || await store.hasPreferences()
+        ? await refreshNotices(file, read, tracked, undefined, scheduled ? Date.now() + 110000 : Infinity)
+        : undefined
       await sync()
       await store.remind()
+      return report
     } catch { console.warn('모루 공지 갱신 실패. 다음 주기에 다시 시도합니다.') }
     finally { collecting = false }
   }
@@ -100,5 +103,9 @@ export function createAlerts(env: Record<string,string>, file: string, read: () 
     }
     reply(await store.dashboard(user.id, user.email ?? '모루 회원'))
   }
-  return { handle, remember, feedback: store.feedback, close() { clearInterval(timer); void store.close() } }
+  async function scheduledRefresh(ticket: string) {
+    if (!await store.claimRefresh(ticket)) return null
+    return refresh(true)
+  }
+  return { scheduledRefresh, handle, remember, feedback: store.feedback, close() { clearInterval(timer); void store.close() } }
 }

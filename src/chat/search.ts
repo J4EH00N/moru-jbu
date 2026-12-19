@@ -27,7 +27,8 @@ export function chunk(text: string, size = 600): string[] {
     parts.push(rest.slice(0, at).trim())
     rest = rest.slice(at).trim()
   }
-  if (rest) parts.push(rest)
+  // 이미지 공지도 제목으로 검색할 수 있게 빈 본문 한 조각을 남긴다.
+  if (rest || !parts.length) parts.push(rest)
   return parts
 }
 
@@ -126,7 +127,7 @@ function top(index: Index, ranked: number[], query: string, k: number): Source[]
     const { doc, text } = index.entries[i]
     if (seen.has(doc.url) || seen.has(doc.title)) continue
     seen.add(doc.url).add(doc.title)
-    out.push({ url: doc.url, title: cleanLine(doc.title) || doc.title, date: doc.date, board: doc.board, excerpt: excerpt(text, query), ask: isNotice(doc) ? askLines(doc.text) : [] })
+    out.push({ url: doc.url, title: cleanLine(doc.title) || doc.title, date: doc.date, board: doc.board, excerpt: doc.poster ? '이미지 공지 · 원문 보기' : excerpt(text, query), ask: isNotice(doc) ? askLines(doc.text) : [] })
     if (out.length === k) break
   }
   return out

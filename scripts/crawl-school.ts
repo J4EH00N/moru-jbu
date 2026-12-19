@@ -1,4 +1,5 @@
 // 학교 홈페이지 공지와 안내 페이지를 모아 server/chat/corpus.json을 새로 만든다. 실행: npm run crawl
+import { createHash } from 'node:crypto'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import type { Corpus, Doc } from '../src/chat/types.ts'
 
@@ -45,24 +46,31 @@ export function skipTitle(title: string) {
 export function parseList(html: string) {
   const body = html.slice(Math.max(0, html.indexOf('id="listView"')))
   // 맨 위 고정 공지는 <ul class="notice">라서 속성이 있는 ul도 읽는다.
-  return [...body.matchAll(/<ul\b[^>]*>([\s\S]*?)<\/ul>/g)].flatMap(([, row]) => {
+  return [...body.matchAll(/<ul\b[^>]*>([\s\S]*?)<\/ul>/g)].flatMap(([htmlRow, row]) => {
     const link = row.match(/list_no=(\d+)[^"]*"[^>]*title="([^"]*)"/)
     const date = row.match(/>\s*(\d{4})\/(\d{2})\/(\d{2})\s*</)
     if (!link || !date) return []
     const dept = row.match(/aria-title="작성부서">([^<]*)</)?.[1] ?? ''
-    return [{ listNo: link[1], title: decode(link[2]).trim(), dept: dept.trim(), date: ymd(date) }]
+    const pinned = /^<ul\b[^>]*class="notice"/.test(htmlRow)
+    return [{ pinned, listNo: link[1], title: decode(link[2]).trim(), dept: dept.trim(), date: ymd(date) }]
   })
 }
 
 export function parseView(html: string) {
   const view = html.slice(Math.max(0, html.indexOf('class="tstyle_view"')))
-  const start = view.indexOf('>', view.indexOf('class="tb_contents"')) + 1
+  const marker = view.indexOf('class="tb_contents"')
+  if (marker < 0) throw Error('Missing notice body')
+  const start = view.indexOf('>', marker) + 1
   const button = view.indexOf('class="BtnArea"', start)
+  const body = view.slice(start, button > 0 ? view.lastIndexOf('<', button) : undefined)
+  const text = htmlToText(body)
+  const images = text ? [] : [...body.matchAll(/<img\b[^>]*?\ssrc\s*=\s*["']([^"']+)["']/gi)].map(m => m[1])
   return {
     title: htmlToText(view.match(/class="title">([\s\S]*?)<\/div>/)?.[1] ?? ''),
     dept: view.match(/class="write"><strong>[^<]*<\/strong><span>([^<]*)</)?.[1].trim() ?? '',
     date: ymd(view.match(/class="date"><strong>[^<]*<\/strong><span>(\d{4})\/(\d{2})\/(\d{2})/)),
-    text: htmlToText(view.slice(start, button > 0 ? view.lastIndexOf('<', button) : undefined)),
+    text,
+    poster: images.length ? createHash('sha256').update(images.join('\n')).digest('hex') : undefined,
   }
 }
 
@@ -108,7 +116,7 @@ async function crawl() {
         if (skipTitle(row.title)) continue
         const path = `/board.es?mid=${board.mid}&bid=${board.bid}&act=view&list_no=${row.listNo}`
         const view = parseView(await get(path))
-        if (view.text) docs.push({ url: SITE + path, title: view.title || row.title, date: view.date || row.date, dept: view.dept || row.dept, board: board.name, fetchedAt: today, text: view.text })
+        if ((view.text || view.poster) && !skipTitle(view.title)) docs.push({ url: SITE + path, poster: view.poster, title: view.title || row.title, date: view.date || row.date, dept: view.dept || row.dept, board: board.name, fetchedAt: today, text: view.text })
       }
       console.log(`${board.name} ${n}쪽, 누적 ${docs.length}건`)
     }

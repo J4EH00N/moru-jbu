@@ -19,6 +19,17 @@ const base: Doc = {
   text: '신청기간\n합격자발표\n재학생\n2026.11.30.(월)\n~\n2027.02.04.(목)\n17시 이전\n편입생\n추후 일정 공지'
 }
 
+test('학년 범위와 학번 범위는 양 끝을 포함하고 전공 표기 차이를 허용한다', () => {
+  const profile = {...emptyProfile,grade:'3',cohort:2024,major:'정보보호학전공'}
+  const doc = {...base,title:'정보보호학과 2~3학년 23~24학번',text:''}
+  const now = Date.parse('2026-12-18')
+  assert.deepEqual(recommend([doc],profile,new Set(),now)[0]?.reasons,['정보보호학전공','3학년','24학번'])
+  const byBody = {...doc,title:'참여 학생 모집',text:'대상 24학번'}
+  assert.deepEqual(recommend([byBody],profile,new Set(),now)[0]?.reasons,['24학번'])
+  assert.deepEqual(recommend([doc],{...profile,grade:'4'},new Set(),now),[])
+  assert.deepEqual(recommend([doc],{...profile,cohort:2025},new Set(),now),[])
+})
+
 test('추천은 학년도와 학년을 구별하고, 명시된 캠퍼스와 대상, 저장 여부, 신청 마감을 확인한다', () => {
   const profile: Profile = {...emptyProfile, campus:'고양창의캠퍼스', group:'재학생', grade:'3', cohort:2024,
     major:'정보보호학전공', interests:['장학금','기숙사']}
@@ -128,5 +139,74 @@ test('새 게시물과 구독 중인 기존 글을 함께 갱신하고 잘못된
     assert.match(current.docs.find(d=>d.url===url)!.title,/성적공시/)
     writeFileSync(file,'{')
     assert.equal(read(),current)
+  } finally { rmSync(dir,{recursive:true}) }
+})
+
+test('구독 없이 네 게시판을 조회하고 새 글을 다음 검색에 반영한다', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'moru-updates-'))
+  const file = join(dir,'corpus.json')
+  const read = corpusReader(file)
+  const view = readFileSync('tests/fixtures/school-view.html','utf8')
+  const list = readFileSync('tests/fixtures/school-list.html','utf8')
+  try {
+    writeFileSync(file, JSON.stringify({builtAt:'',docs:[base]}))
+    const report = await refreshNotices(file,read,new Set(),async path =>
+      path.includes('act=view') ? view : path.includes('nPage=1') ? list : '')
+    assert.equal(report.boards,4)
+    assert.equal(report.complete,true)
+    assert.ok(report.updated > 0)
+    assert.equal(read().docs.length,report.updated + 1)
+    const repeat = await refreshNotices(file,read,new Set(),async path => {
+      assert.ok(path.includes('nPage=1'))
+      return list
+    })
+    assert.equal(repeat.complete,true)
+    assert.equal(repeat.checked,0)
+    const previous = read()
+    const failed = await refreshNotices(file,read,new Set(),async () => '<html>maintenance</html>')
+    assert.equal(failed.complete,false)
+    assert.equal(failed.failures,4)
+    assert.equal(read(),previous)
+    const timeout = await refreshNotices(file,read,new Set(),async () => assert.fail('no budget'),Date.now())
+    assert.equal(timeout.complete,false)
+    assert.equal(timeout.failures,0)
+    assert.equal(read(),previous)
+  } finally { rmSync(dir,{recursive:true}) }
+})
+
+test('고정 공지만 익숙해도 다음 페이지의 새 공지를 찾고, 구독한 글은 제목이 같아도 다시 읽는다', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'moru-paging-'))
+  const file = join(dir,'corpus.json')
+  const read = corpusReader(file)
+  const view = readFileSync('tests/fixtures/school-view.html','utf8')
+  const prefix = 'https://www.joongbu.ac.kr/board.es?mid=a10301000000&bid=0007&act=view&list_no='
+  const row = (id:number) => `<ul class="${id === 1 ? 'notice' : ''}"><li><a href="?list_no=${id}" title="공지 ${id}"></a></li><li>2026/12/14</li></ul>`
+  try {
+    writeFileSync(file,JSON.stringify({builtAt:'',docs:[{...base,url:prefix+'1',title:'공지 1'}]}))
+    const load = async (path:string) => {
+      if (path.includes('act=view')) {
+        if (path.endsWith('list_no=2')) return view
+        return '<div class="title">에몬스장학생 모집</div><div class="date"><strong>날짜</strong><span>2026/12/14</span></div><div class="tb_contents"><img src="poster.png"></div>'
+      }
+      if (!path.includes('bid=0007')) return row(4)
+      if (path.endsWith('nPage=1')) return row(1)+row(3)
+      if (path.endsWith('nPage=2')) return row(1)+row(2)
+      return ''
+    }
+    await refreshNotices(file,read,new Set(),load)
+    const poster = await createChat(read())('에몬스장학생')
+    assert.equal(poster.sources[0]?.title,'에몬스장학생 모집')
+    assert.match(poster.answer!, /이미지.*원문/)
+    assert.doesNotMatch(poster.answer!, /2026/)
+    const saved = () => read().docs.find(d=>d.url===prefix+'2')
+    const notice = saved()
+    assert.ok(notice)
+    const result = await createChat(read())(notice.title)
+    assert.ok(result.sources.some(source => source.url === notice.url))
+    const changed = await refreshNotices(file,read,new Set([prefix+'2']),async path =>
+      (await load(path)).replace('class="tb_contents">','class="tb_contents">수정된 본문'))
+    assert.equal(changed.checked,1)
+    assert.equal(changed.updated,1)
+    assert.match(saved()!.text,/수정된 본문/)
   } finally { rmSync(dir,{recursive:true}) }
 })

@@ -8,7 +8,7 @@ const fixture = (name: string) => readFileSync(new URL(`./fixtures/${name}`, imp
 test('목록에서 글 번호, 제목, 작성부서, 날짜를 읽는다', () => {
   const rows = parseList(fixture('school-list.html'))
   assert.ok(rows.length >= 5)
-  assert.deepEqual(rows[0], { listNo: '360504', title: '2026-2학기 성적공시 및 성적확정 안내', dept: '교무과', date: '2026-12-14' })
+  assert.deepEqual(rows[0], { pinned: false, listNo: '360504', title: '2026-2학기 성적공시 및 성적확정 안내', dept: '교무과', date: '2026-12-14' })
 })
 
 test('목록 맨 위 고정 공지도 읽는다', () => {
@@ -16,7 +16,7 @@ test('목록 맨 위 고정 공지도 읽는다', () => {
     '<li class="title"><strong><a href="/board.es?mid=a10504010000&bid=0023&act=view&list_no=355956&nPage=1" onclick="goView(\'355956\'); return false;" ' +
     'title="통합로그인(SSO) 비밀번호 3개월 주기 의무 변경 정책 시행 안내">통합로그인(SSO)</a></strong></li>' +
     '<li class="W13 nowrap m-br" aria-title="작성부서">최고관리자</li><li class="W13 m-br">2026/09/30</li></ul></div>'
-  assert.deepEqual(parseList(pinned), [{ listNo: '355956', title: '통합로그인(SSO) 비밀번호 3개월 주기 의무 변경 정책 시행 안내', dept: '최고관리자', date: '2026-09-30' }])
+  assert.deepEqual(parseList(pinned), [{ pinned: true, listNo: '355956', title: '통합로그인(SSO) 비밀번호 3개월 주기 의무 변경 정책 시행 안내', dept: '최고관리자', date: '2026-09-30' }])
 })
 
 test('글 보기는 tb_contents 본문만 쓰고 메뉴와 이전글은 버린다', () => {

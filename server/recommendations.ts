@@ -48,7 +48,7 @@ export function recommend(docs: Iterable<Doc>, p: Profile, saved: Set<string>, n
     const year = p.cohort ? targetMatches(title, p.cohort % 100, '학번') : undefined
     if (grade === false || year === false) continue
 
-    const text = title + compact(doc.text.slice(0, 1500))
+    const text = title + ' ' + compact(doc.text.slice(0, 1500))
     const reasons: string[] = []
     let score = 0
     if (major.length >= 2 && text.includes(major)) { reasons.push(p.major); score += 8 }
@@ -57,7 +57,7 @@ export function recommend(docs: Iterable<Doc>, p: Profile, saved: Set<string>, n
     }
     if (p.grade && (grade || targetMatches(text, Number(p.grade), '학년'))) { reasons.push(p.grade+'학년'); score += 2 }
     if (p.group && text.includes(p.group)) { reasons.push(p.group); score += 2 }
-    if (p.cohort && (year || text.includes(String(p.cohort)+'학번'))) {
+    if (p.cohort && (year || targetMatches(text, p.cohort % 100, '학번'))) {
       reasons.push(String(p.cohort).slice(-2)+'학번'); score += 3
     }
     if (p.campus && goyang !== chung) { reasons.push(p.campus); score++ }

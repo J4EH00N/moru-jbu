@@ -1,18 +1,26 @@
 import { createServer } from 'node:http'
-import { readFileSync, readdirSync } from 'node:fs'
+import { mkdirSync, readFileSync, readdirSync } from 'node:fs'
 import { extname, resolve } from 'node:path'
 import { createChatRoute } from './chat.ts'
 import { corpusReader } from './corpus.ts'
-
 import { createAlerts } from './alerts.ts'
 
-// Use the packaged corpus. Free App Service workers can sleep between requests. Serve only the compiled frontend, never the corpus or sources.
-const read = corpusReader(resolve('server/chat/corpus.json'))
+// Azure preserves /home/data across ZIP deployments. Never serve this directory.
+const packaged = resolve('server/chat/corpus.json')
+const dataDir = process.env.WEBSITE_SITE_NAME ? '/home/data/moru' : process.env.MORU_DATA_DIR
+if (dataDir) mkdirSync(dataDir, {recursive:true})
+const file = dataDir ? resolve(dataDir, 'corpus.json') : packaged
+const seed = corpusReader(packaged)()
+const snapshot = corpusReader(file)
+const read = () => {
+  const saved = snapshot()
+  return saved.docs.length && saved.builtAt >= seed.builtAt ? saved : seed
+}
 if (!read().docs.length) throw Error('Missing school notices')
 const env = Object.fromEntries(Object.entries(process.env).filter(
   (pair): pair is [string, string] => pair[0].startsWith('MORU_') && !!pair[1]
 ))
-const alerts = createAlerts({ ...env, CHAT_OFFLINE: '1' }, resolve('server/chat/corpus.json'), read)
+const alerts = createAlerts({ ...env, CHAT_OFFLINE: '1' }, file, read)
 const chat = createChatRoute(read, null, undefined, alerts?.remember, alerts?.feedback.offer)
 const types: Record<string, string> = {
   '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html; charset=utf-8',
@@ -29,7 +37,7 @@ setInterval(() => requests.clear(), 60_000).unref()
 const server = createServer({ requestTimeout: 15000, headersTimeout: 10000 }, async (req,res) => {
   res.setHeader('X-Content-Type-Options','nosniff')
   const path = req.url?.split('?')[0] || '/'
-  const api = path.match(/^\/api\/(chat|alerts|feedback)(\/.*)?$/)
+  const api = path.match(/^\/api\/(chat|alerts|feedback|refresh)(\/.*)?$/)
   if (api) {
     const client = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress)
       .split(',').at(-1)!.trim().replace(/^(\d+\.\d+\.\d+\.\d+):\d+$/, '$1')
@@ -38,6 +46,17 @@ const server = createServer({ requestTimeout: 15000, headersTimeout: 10000 }, as
     requests.set(client,count+1)
     req.url = api[2] || '/'
     try {
+      if (api[1] === 'refresh') {
+        const ticket = req.headers['x-moru-ticket']
+        if (!alerts || !dataDir || api[2] || req.method !== 'POST' ||
+          typeof ticket !== 'string' || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(ticket)) {
+          return res.writeHead(403).end()
+        }
+        const report = await alerts.scheduledRefresh(ticket)
+        if (report === null) return res.writeHead(403).end()
+        res.writeHead(report?.complete ? 200 : 503, {'Content-Type':'application/json','Cache-Control':'no-store'})
+        return res.end(JSON.stringify(report ?? {complete:false}))
+      }
       if (api[1] === 'chat') await chat(req, res)
       else if (!alerts) res.writeHead(503).end()
       else if (api[1] === 'alerts') await alerts.handle(req, res)

@@ -130,7 +130,8 @@ export function createChat(corpus: Corpus, embed?: Embed, model?: LocalModel) {
     const personalized = first && /생활관/.test(first.title) && /재학생|복학생|신입생|편입생/.test(group)
       && !questionGroup(question) && !/전체|모든|수시|정시|학생별/.test(question)
     const noticeQuestion = follow && contactFollow ? '문의처' : personalized ? group + ' ' + question : question
-    const schedule = first ? scheduleAnswer(noticeQuestion, first)
+    const schedule = first?.poster ? '이미지로 올라온 공지예요. 자세한 내용은 아래 학교 공지 원문에서 확인해 주세요.'
+      : first ? scheduleAnswer(noticeQuestion, first)
       : transferChange ? '해당 학기의 전과 승인 일정 변경 공지를 찾지 못했어요.' : undefined
     const fallbackAnswer = credit ?? schedule ?? (first ? noticeAnswer(noticeQuestion, first, sources[0]) : null)
     let generated: string | undefined
