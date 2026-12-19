@@ -5,7 +5,20 @@ const ask = async (page: import('@playwright/test').Page, question: string) => {
   await page.getByRole('button', { name: '보내기' }).click()
 }
 
-test('넓은 화면에서만 대화 양옆에 학교 바로가기와 장학 배너를 둔다', async ({ page, isMobile }) => {
+test('모루 소개 링크는 넓은 화면의 오른쪽, 모바일 첫 화면의 추천 질문 아래에 나온다', async ({page, isMobile}) => {
+  await page.goto('/')
+  const link = page.getByRole('link', {name:'모루 소개 (새 탭)'})
+  await expect(link).toHaveCount(1)
+  await expect(link).toHaveAttribute('href', /^https?:\/\//)
+  await expect(link).toHaveAttribute('target', '_blank')
+  await expect(link).toBeInViewport()
+  const above = isMobile ? page.getByRole('button', {name:'기숙사', exact:true})
+    : page.getByRole('navigation', {name:'학교 바로가기'})
+  const box = (await above.boundingBox())!
+  expect((await link.boundingBox())!.y).toBeGreaterThanOrEqual(box.y + box.height)
+})
+
+test('넓은 화면에서만 오른쪽 장학 배너 아래에 학교 바로가기를 둔다', async ({ page, isMobile }) => {
   await page.goto('/')
   const links = page.getByRole('navigation', { name: '학교 바로가기', includeHidden: true })
   const banner = page.getByRole('complementary', { name: '학교 소식', includeHidden: true })
@@ -18,14 +31,18 @@ test('넓은 화면에서만 대화 양옆에 학교 바로가기와 장학 배�
   }
   await expect(links.getByRole('link')).toHaveCount(4)
   await expect(banner.getByRole('link')).toHaveAttribute('href', /joongbu\.ac\.kr\/board\.es\?mid=a10302000000/)
-  const left = (await links.boundingBox())!
+  const shortcuts = (await links.boundingBox())!
   const right = (await banner.boundingBox())!
   const center = (await input.boundingBox())!
-  expect(left.x + left.width).toBeLessThan(center.x)
+  const theme = (await page.locator('.moru-theme-trigger').boundingBox())!
+  expect(page.viewportSize()!.width - (right.x + right.width)).toBe(16)
+  expect(theme.x + theme.width).toBe(right.x + right.width)
+  expect(shortcuts.x).toBe(right.x)
+  expect(shortcuts.y).toBeGreaterThanOrEqual(right.y + right.height)
   expect(right.x).toBeGreaterThan(center.x + center.width)
   await ask(page, '기숙사')
   await page.getByRole('button', { name: '답 복사' }).scrollIntoViewIfNeeded()
-  expect(await links.boundingBox()).toEqual(left)
+  expect(await links.boundingBox()).toEqual(shortcuts)
   expect(await banner.boundingBox()).toEqual(right)
 })
 
@@ -59,6 +76,31 @@ test('답변마다 한국 시각을 표시하고 복사 아이콘으로 해당 �
   await expect(copy.first()).not.toHaveAttribute('data-copied', 'true')
 })
 
+test('클립보드가 없거나 차단되면 복사 실패를 알리고 다시 시도할 수 있다', async ({ page }) => {
+  await page.goto('/')
+  await ask(page, '기숙사 전화번호 알려줘')
+  const phone = page.getByRole('button', {name:'번호 복사'}).first()
+  const answer = page.getByRole('button', {name:'답 복사'})
+  await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', {configurable:true, value:undefined}))
+  await phone.click()
+  await expect(page.getByText('복사하지 못했어요.')).toBeInViewport()
+  await expect(page.getByText('복사됨', {exact:true})).toHaveCount(0)
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', {configurable:true, value:{
+      writeText: async () => { throw new DOMException('Denied','NotAllowedError') },
+    }})
+  })
+  await answer.click()
+  await expect(page.getByText('복사하지 못했어요.').last()).toBeInViewport()
+  await expect(answer).not.toHaveAttribute('data-copied','true')
+  await page.evaluate(() => { navigator.clipboard.writeText = async text => { document.body.dataset.copied = text } })
+  await answer.click()
+  await expect(answer).toHaveAttribute('data-copied','true')
+  await phone.click()
+  await expect(page.getByText('복사됨', {exact:true})).toBeVisible()
+  await expect(page.locator('body')).toHaveAttribute('data-copied', '031-8075-1273')
+})
+
 test('긴 대화를 끝까지 내려도 입력창 아래로 페이지가 스크롤되지 않는다', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
@@ -74,6 +116,14 @@ test('긴 대화를 끝까지 내려도 입력창 아래로 페이지가 스크�
   await expect(copy.last()).toBeInViewport()
   expect(await page.evaluate(() => window.scrollY)).toBe(0)
   expect(await input.evaluate(el => el.getBoundingClientRect().top)).toBe(inputTop)
+})
+
+test('심리 상담 답변에는 추천 질문 제목 없이 버튼만 나온다', async ({ page }) => {
+  await page.goto('/')
+  await ask(page, '심리 상담')
+  const prompts = page.getByRole('region', { name: '추천 질문' })
+  await expect(prompts.getByRole('button')).toHaveText(['심리 상담 예약', '집단 상담', '심리 검사'])
+  await expect(prompts).not.toContainText('관련 질문')
 })
 
 test('추천 질문 칩을 누르면 답이 나온다', async ({ page }) => {
@@ -119,9 +169,51 @@ test('빈 입력은 보내지 않는다', async ({ page }) => {
   await expect(page.getByRole('button', { name: '보내기' })).toBeDisabled()
 })
 
-test('첫 화면에서 바로 질문할 수 있다', async ({ page }) => {
+test('4,096자를 넘기면 원문을 보존하고 줄인 뒤에는 마지막 질문까지 전송한다', async ({page}) => {
+  const sent: string[] = []
+  await page.route('**/api/chat', route => {
+    sent.push(route.request().postDataJSON().question)
+    return route.continue()
+  })
   await page.goto('/')
-  await expect(page.getByRole('textbox', { name: '질문 입력' })).toBeEditable()
+  const input = page.getByRole('textbox', {name:'질문 입력'})
+  const button = page.getByRole('button', {name:'보내기'})
+  const limit = '가'.repeat(4092) + '\n기숙사'
+  await input.fill(limit + '?')
+  await expect(button).toBeDisabled()
+  await expect(page.getByRole('alert')).toContainText('4,096자')
+  await input.press('Enter')
+  await expect(input).toHaveValue(limit + '?')
+  expect(sent).toEqual([])
+  await input.fill(limit)
+  await expect(button).toBeEnabled()
+  await button.click()
+  await expect(page.getByRole('button', {name:'답 복사'})).toBeVisible()
+  expect(sent).toEqual([limit])
+  await expect(page.getByRole('region', {name:'관련 공지'})).toContainText('학생생활관')
+  expect(await page.locator('.moru-viewport').evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0)
+})
+
+test('입력창이 여러 줄로 늘어나도 전송 아이콘은 오른쪽 아래에 남는다', async ({ page }) => {
+  await page.goto('/')
+  const input = page.getByRole('textbox', { name: '질문 입력' })
+  const send = page.getByRole('button', { name: '보내기' })
+  await expect(input).toBeEditable()
+  await expect(input).toHaveAttribute('placeholder', '모루에게 물어보세요')
+  await expect(send.locator('svg')).toBeVisible()
+  const single = (await input.boundingBox())!
+  const button = (await send.boundingBox())!
+  await input.fill('기숙사에 신청하려고 해요.\n신청 기간과 준비할 서류를 알려주세요.')
+  await expect(send).toBeEnabled()
+  const multi = (await input.boundingBox())!
+  expect(multi.height).toBeGreaterThan(single.height)
+  expect(multi.x + multi.width).toBeLessThan(button.x)
+  expect(await send.boundingBox()).toEqual(button)
+  await input.fill('신청 기간과 제출 서류를 알려주세요.\n'.repeat(8))
+  expect(await input.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true)
+  expect(await send.boundingBox()).toEqual(button)
+  await input.clear()
+  expect(await input.boundingBox()).toEqual(single)
 })
 
 test('도서관 공지가 없을 때도 후속 질문을 눌러 문의 문장을 확인한다', async ({ page }) => {
@@ -212,4 +304,8 @@ test('후속 질문은 직전 자료를 이어 보고, AI가 쓴 답변에만 �
   await expect(result).toHaveCount(2)
   await expect(result.last()).toContainText('학생생활관 관생모집')
   await expect(page.getByText(/모루 AI 요약/)).toHaveCount(0)
+  await ask(page, '전화번호는?')
+  await expect(page.getByText(/적힌 문의처는.*031-8075-1273/)).toBeVisible()
+  await ask(page, '휴학 문의처는?')
+  await expect(page.getByText(/적힌 문의처는.*031-8075-1025/)).toBeVisible()
 })

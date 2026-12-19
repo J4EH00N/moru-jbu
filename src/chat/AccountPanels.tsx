@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react'
-import { Check, ChevronDown, History, Trash2 } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { Check } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { campuses, emptyProfile, grades, groups, interests, lastCohort, type Group, type HistoryItem, type Profile } from './alerts.ts'
+import { campuses, emptyProfile, grades, groups, interests, lastCohort, type Group, type Profile } from './alerts.ts'
 import contactList from './data/contacts.json' with { type: 'json' }
 
 const majors = [...new Set(contactList.flatMap(contact => contact.majors ?? []))].sort()
@@ -14,11 +14,18 @@ export function Groups({value,label}: {value: Group; label: string}) {
 type SchoolProps = {
   user: Profile & { configured: boolean; name: string }
   busy: boolean
+  error: string
   save: (values: Profile) => void
   signOut: () => void
 }
 
-export function SchoolProfile({user,busy,save,signOut}: SchoolProps) {
+export function SchoolProfile({user,busy,error,save,signOut}: SchoolProps) {
+  const notice = useRef<HTMLParagraphElement>(null)
+  useEffect(() => {
+    if (!error) return
+    notice.current?.focus({preventScroll:true})
+    notice.current?.scrollIntoView({block:'center'})
+  }, [error])
   const [campus, setCampus] = useState(user.campus)
   const [selected, setSelected] = useState(user.interests)
   const [history, setHistory] = useState(user.historyEnabled)
@@ -62,52 +69,10 @@ export function SchoolProfile({user,busy,save,signOut}: SchoolProps) {
       <p id="moru-history-help" className="moru-muted">켜면 다른 기기에서도 최근 대화 30건을 다시 볼 수 있어요.<br/>
         긴급 상담 번호를 안내한 대화는 저장하지 않아요.</p>
     </div>
+    {error && <p ref={notice} tabIndex={-1} className="moru-error" role="alert">{error}</p>}
     <Button type="submit" disabled={busy}>{user.configured ? '변경 사항 저장' : '저장하고 계속'}</Button>
     {user.configured
       ? <Button className="moru-logout" type="button" disabled={busy} onClick={signOut}>로그아웃</Button>
       : <button className="moru-later" type="button" disabled={busy} onClick={()=>save(emptyProfile)}>나중에 입력할게요</button>}
   </form>
-}
-
-type HistoryProps = {
-  token: string
-  enabled: boolean
-  busy: boolean
-  settings: () => void
-  remove: (id: number | 'all', done: () => void) => void
-}
-
-export function ChatHistory({token,enabled,busy,settings,remove}: HistoryProps) {
-  const [items, setItems] = useState<HistoryItem[]>()
-  const [confirm, setConfirm] = useState<number | 'all'>()
-  const [failed,setFailed] = useState(false)
-  useEffect(()=>{
-    const controller = new AbortController()
-    setFailed(false)
-    fetch('/api/alerts/history', {headers:{Authorization:'Bearer '+token},signal:controller.signal})
-      .then(res=>{ if (!res.ok) throw Error(); return res.json() })
-      .then(data=>{if (!controller.signal.aborted) setItems(data)})
-      .catch(()=>{if (!controller.signal.aborted) setFailed(true)})
-    return ()=>controller.abort()
-  },[token])
-  const deleteButton = (id:number | 'all') => <button type="button" className="moru-delete" disabled={busy}
-    onClick={()=>{
-      if (confirm!==id) return setConfirm(id)
-      remove(id,()=>{setItems(list=>list?.filter(item=>id!=='all' && item.id!==id));setConfirm(undefined)})
-    }}><Trash2 size={14} aria-hidden/>{confirm===id?'한 번 더 눌러 삭제':id==='all'?'전체 삭제':'이 대화 삭제'}</button>
-  return <>
-    <div className="moru-row"><button onClick={settings}>기록 저장 {enabled?'켜짐':'꺼짐'} · 설정</button>
-      {!!items?.length && deleteButton('all')}</div>
-    {failed ? <p role="alert">기록을 불러오지 못했어요. 잠시 후 다시 열어 주세요.</p> :
-      !items ? <p role="status">대화 기록을 불러오고 있어요.</p> :
-      !items.length ? <div className="moru-empty"><History size={26}/><strong>저장된 대화가 없어요</strong>
-        <p>{enabled?'이제 질문하면 여기에 답변과 함께 저장돼요.':'내 프로필에서 기록 저장을 켜면 다른 기기에서도 볼 수 있어요.'}</p></div> :
-      items.map(item=><details className="moru-record" key={item.id}>
-        <summary><span>{new Date(item.created).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',dateStyle:'medium',timeStyle:'short'})}</span>
-          <strong>{item.question}</strong><ChevronDown size={16} aria-hidden/></summary>
-        <p>{item.answer.split(/(https:\/\/www\.joongbu\.ac\.kr\/\S+)/g).map((part,i)=>i%2
-          ? <a key={i} className="moru-link" href={part} target="_blank" rel="noreferrer">원문 보기</a> : part)}</p>
-        {deleteButton(item.id)}
-      </details>)}
-  </>
 }

@@ -46,6 +46,46 @@ export function dormSchedule(lines: string[], question: string) {
   return [...groups].map(([period, who]) => who.join('·') + '  ' + period).join('\n')
 }
 
+// 한 공지에 여러 일정이 있으면 대상별 행을 먼저 읽는다. 다른 행의 날짜로 보완하지 않는다.
+export function scheduleAnswer(question: string, doc: Doc) {
+  const q = question.replace(/\s/g, '')
+  if (/전화|연락처|문의처|제출서류|준비물/.test(q)) return
+  if (/변경/.test(doc.title) && /일정|기간|발표|언제|변경|바뀌|바뀐/.test(q)) {
+    const dates = new Map<string, string[]>()
+    for (const raw of doc.text.split('\n')) {
+      const row = cleanLine(raw).match(/^\[?(기존|변경\s*전|변경\s*후|변경)\]?\s*[:：]?\s*(\d{4}[.년/-]\s*\d{1,2}[.월/-]\s*\d{1,2}.*)$/)
+      if (!row) continue
+      const label = /기존|전/.test(row[1]) ? '기존' : '변경'
+      dates.set(label, [...(dates.get(label) ?? []), row[2]])
+    }
+    const before = dates.get('기존'), after = dates.get('변경')
+    if (after?.length === 1 && (!before || before.length === 1)) {
+      return '「' + doc.title + '」의 변경된 일정이에요.\n변경 후  ' + after[0] + (before ? '\n변경 전  ' + before[0] : '')
+    }
+    if (dates.size || /일정\s*변경/.test(doc.title)) {
+      return '「' + doc.title + '」에서 변경된 일시를 특정하기 어려워요. 아래 원문을 확인해 주세요.'
+    }
+  }
+  if (!/휴학/.test(doc.title) || !/휴학/.test(q)) return
+  if (/방법|어떻게|절차|서류|어디/.test(q) && !fields[0].want.test(q)) return
+  const military = /(?:입대|군입대|군)휴학/.test(q)
+  const general = /일반휴학/.test(q)
+  const rows: string[] = []
+  for (const raw of doc.text.split('\n')) {
+    const line = cleanLine(raw).replace(section, '')
+    const match = line.match(/^(일반|입대|군입대|군)\s*휴학\s*(?:\([^)]*\))?\s*[:：]\s*(.+)$/)
+    if (!match || !/상시|\d{1,4}\s*[.월/-]\s*\d/.test(match[2])) continue
+    if (military && !general && match[1] === '일반') continue
+    if (general && !military && match[1] !== '일반') continue
+    rows.push(line)
+  }
+  if (rows.length) return '「' + doc.title + '」의 신청 기간이에요.\n' + rows.join('\n')
+  if (military || general) {
+    const type = military ? '입대휴학' : '일반휴학'
+    return '「' + doc.title + '」에서 ' + type + ' 신청 기간을 확인하지 못했어요. 아래 원문을 확인해 주세요.'
+  }
+}
+
 function details(lines: string[], question: string) {
   const facts: { kind: number; text: string; score: number }[] = []
   for (const [i, line] of lines.entries()) {
@@ -76,8 +116,11 @@ function details(lines: string[], question: string) {
 export function noticeAnswer(question: string, doc: Doc, source: Source) {
   const lines = doc.text.split('\n').map(cleanLine).filter(Boolean)
   const heading = '「' + [...new Set(source.title.split(' · '))].join(' · ') + '」'
-  if (/전화|연락처|문의처|전화번호/.test(question) && source.ask.length)
-    return heading + '에 적힌 문의처는 ' + source.ask.map(a => a.text).join(', ') + '입니다.'
+  if (/전화|연락처|문의처/.test(question)) {
+    return source.ask.length
+      ? heading + '에 적힌 문의처는 ' + source.ask.map(a => a.text).join(', ') + '입니다.'
+      : heading + '에서 고양창의캠퍼스의 문의 번호를 확인하지 못했어요. 아래 원문을 확인해 주세요.'
+  }
   if (/생활관/.test(doc.title) && /관생모집/.test(doc.title)) {
     const schedule = dormSchedule(lines, question)
     const method = lines.find(l => /신청방법\s*[:：]/.test(l))?.split(/[:：]/).slice(1).join(':').trim()

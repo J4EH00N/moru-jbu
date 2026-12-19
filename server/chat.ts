@@ -1,5 +1,6 @@
 // POST /api/chat. 회원이 저장에 동의한 경우에만 일반 질문과 답변을 기록한다.
 import { summary } from '../src/chat/summary.ts'
+import { MAX_QUESTION_LENGTH, questionLength, questionLimitMessage } from '../src/chat/question.ts'
 import { corpusReader } from './corpus.ts'
 import { groups, isCohort, questionGroup, type Group } from '../src/chat/alerts.ts'
 import type { IncomingMessage, ServerResponse } from 'node:http'
@@ -11,7 +12,7 @@ import type { ChatReply, Contact, Corpus, Source, Topic, TopicData, TopicReply, 
 import { embed as modelEmbed, type Embed } from './embed.ts'
 
 import type { LocalModel } from './local-model.ts'
-import { creditAnswer, noticeAnswer } from './notice-answer.ts'
+import { creditAnswer, noticeAnswer, scheduleAnswer } from './notice-answer.ts'
 import { createGuidance, guides } from './guides.ts'
 
 const contacts = contactList as Contact[]
@@ -36,7 +37,7 @@ export function createChat(corpus: Corpus, embed?: Embed, model?: LocalModel) {
   const [fallback] = pick(['main-line'])
   const creditGuide = corpus.docs.find(doc => doc.board === '학교 안내' && doc.title.includes('수강신청') && doc.text.includes('수강신청 가능학점'))
   return async (input: string, previous?: PreviousTurn, signal?: AbortSignal, group: Group = '', cohort: number | null = null): Promise<ChatReply> => {
-    const question = input.trim().slice(0, 300)
+    const question = input.trim()
     const budget = model ? AbortSignal.timeout(15000) : undefined
     const modelSignal = budget && signal ? AbortSignal.any([budget, signal]) : budget
     const m = matchQuestion(question, data, contacts)
@@ -48,8 +49,10 @@ export function createChat(corpus: Corpus, embed?: Embed, model?: LocalModel) {
     const credit = creditGuide && !m.crisis && (creditQuery ||
       (previousDoc === creditGuide && /^(?:그럼\s*)?(?:20)?\d{2}\s*학번(?:은|는|도)?[?？]?$/.test(question)))
       ? creditAnswer(question, creditGuide, cohort) : undefined
+    const shortQuestion = normalize(question).replace(/^(?:그럼|그러면|그건|그거|혹시|거기|그런데|근데)/, '')
+    const contactFollow = /^(?:전화번호|연락처|문의처|번호|전화)(?:은|는|가|도|를)?좀?(?:알려줘요?|알려주세요|뭐야|뭐예요|어디야|어디예요|요)?$/.test(shortQuestion)
     const follow = previousDoc && !m.crisis && !m.majors.length &&
-      /^(?:(?:그럼|그러면|그건|그거|혹시|거기|그런데|근데)[,\s]*)?(?:언제|어디|어떻게|얼마|몇\s*시|무슨\s*서류|신청\s*(?:기간|방법|대상)|마감|대상|비용|방법|준비물|필요한\s*서류|(?:재학생|복학생|신입생|편입생|수시|정시)(?:은|는|도|의|[?？]|$))/.test(question)
+      (contactFollow || /^(?:언제|어디|어떻게|얼마|몇시|무슨서류|신청(?:기간|방법|대상)|마감|대상|비용|방법|준비물|필요한서류|(?:재학생|복학생|신입생|편입생|수시|정시)(?:은|는|도|의|$))/.test(shortQuestion))
       && (t.state === 'none' || (t.state === 'decided' && t.topic.id === previous?.topic) ||
         (previous?.topic === 'dorm' && /복학생/.test(question) && !/휴학|자퇴|등록금|수강|장학/.test(question)))
     if (follow) {
@@ -58,8 +61,16 @@ export function createChat(corpus: Corpus, embed?: Embed, model?: LocalModel) {
     }
     const boardQuery = question.replace(/\s/g, '').replace(/공지(사항)?$/, '')
     const board = boards.find(b => b === boardQuery + '공지' || (b === '비교과공지' && boardQuery === '비교과프로그램'))
-    let guidance = m.crisis || board ? undefined : guide(question, t.state === 'decided' ? t.topic : undefined)
+    const transferChange = !m.crisis && !follow && /전과/.test(question) && /승인|발표/.test(question) && /변경|바뀌|바뀐|미뤄|연기/.test(question)
+    let guidance = m.crisis || board || transferChange ? undefined : guide(question, t.state === 'decided' ? t.topic : undefined)
     let sources: Source[] | undefined = board ? titleSearch(index, question, (_, doc) => doc.board === board) : guidance?.sources
+    if (transferChange) {
+      const year = question.match(/20\d\d/)?.[0]
+      const semester = question.match(/([12])\s*학기/)?.[1]
+      sources = titleSearch(index, question, title => /전과/.test(title) && /승인|발표/.test(title) && /변경/.test(title)
+        && (!year || title.includes(year)) && (!semester || title.includes(semester + '학기')))
+      t = {state:'none'}
+    }
     if (board) t = { state: 'none' }
     if (guidance?.sources) t = { state: 'decided', topic: guidance.topic }
     if (follow) sources = titleSearch(index, question, (_, d) => d === previousDoc)
@@ -80,7 +91,7 @@ export function createChat(corpus: Corpus, embed?: Embed, model?: LocalModel) {
       }
     }
     // 단답형 중의어는 직접 되묻는다. 긴 표현을 분류할 때만 로컬 모델을 보조로 사용한다.
-    if (model && !board && !follow && !m.crisis && !m.majors.length && question.length >= 7 &&
+    if (model && !board && !follow && !transferChange && !m.crisis && !m.majors.length && question.length >= 7 &&
         t.state !== 'decided' && (t.state === 'ambiguous' || /학교|대학|학기|학비|캠퍼스|수업|학과|학생|학점|강의|교내/.test(question))) {
       try {
         const id = await model.classify(question, data.topics, modelSignal)
@@ -118,11 +129,14 @@ export function createChat(corpus: Corpus, embed?: Embed, model?: LocalModel) {
     const first = documents.get(sources[0]?.url)
     const personalized = first && /생활관/.test(first.title) && /재학생|복학생|신입생|편입생/.test(group)
       && !questionGroup(question) && !/전체|모든|수시|정시|학생별/.test(question)
-    const fallbackAnswer = credit ?? (first ? noticeAnswer(personalized ? group + ' ' + question : question, first, sources[0]) : null)
+    const noticeQuestion = follow && contactFollow ? '문의처' : personalized ? group + ' ' + question : question
+    const schedule = first ? scheduleAnswer(noticeQuestion, first)
+      : transferChange ? '해당 학기의 전과 승인 일정 변경 공지를 찾지 못했어요.' : undefined
+    const fallbackAnswer = credit ?? schedule ?? (first ? noticeAnswer(noticeQuestion, first, sources[0]) : null)
     let generated: string | undefined
-    const table = credit || fallbackAnswer?.includes('신청 기간이에요.')
+    const table = credit || schedule || fallbackAnswer?.includes('신청 기간이에요.')
     if (model && first && !modelSignal?.aborted && !m.crisis && !m.majors.length && !board && !fallbackAnswer?.includes('첨부파일을 확인') &&
-        !/전화|연락처|문의처/.test(question) && !table) {
+        !/전화|연락처|문의처/.test(noticeQuestion) && !table) {
       try {
         generated = await model.answer(question, first, follow ? previous?.question : undefined, modelSignal)
       } catch { signal?.throwIfAborted() }
@@ -133,7 +147,8 @@ export function createChat(corpus: Corpus, embed?: Embed, model?: LocalModel) {
 }
 
 type Remember = (req: IncomingMessage, question: string, answer: string) => Promise<boolean>
-export function createChatRoute(corpusPath: string | (() => Corpus), embed: Embed | null = modelEmbed, model?: LocalModel, remember?: Remember) {
+export function createChatRoute(corpusPath: string | (() => Corpus), embed: Embed | null = modelEmbed, model?: LocalModel,
+  remember?: Remember, offerFeedback?: (reply: ChatReply) => string | undefined) {
   const read = typeof corpusPath === 'string' ? corpusReader(corpusPath) : corpusPath
   let indexed: Corpus | undefined
   let chat: ReturnType<typeof createChat> | undefined
@@ -149,22 +164,25 @@ export function createChatRoute(corpusPath: string | (() => Corpus), embed: Embe
     req.setEncoding('utf8')
     for await (const chunk of req) {
       body += chunk
-      if (body.length > 4096) return invalid()
+      // JSON 이스케이프와 직전 대화 정보는 질문 글자 수에 포함하지 않는다.
+      if (body.length > 32 * 1024) return reply({ error: questionLimitMessage }, 413)
     }
-    let question: unknown
+    let input: unknown
     let group: Group = ''
     let cohort: number | null = null
     let previous: PreviousTurn | undefined
     try {
       const parsed = JSON.parse(body)
-      question = parsed?.question
+      input = parsed?.question
       if (groups.includes(parsed?.group)) group = parsed.group
       if (isCohort(parsed?.cohort)) cohort = parsed.cohort
       const p = parsed?.previous
       if (typeof p?.question === 'string' && typeof p.url === 'string' && p.url.length <= 500)
         previous = { question: p.question.slice(0, 180), url: p.url, topic: typeof p.topic === 'string' ? p.topic : undefined }
     } catch { return invalid() }
-    if (typeof question !== 'string' || !question.trim()) return invalid()
+    if (typeof input !== 'string' || !input.trim()) return invalid()
+    const question = input.trim()
+    if (questionLength(question) > MAX_QUESTION_LENGTH) return reply({ error: questionLimitMessage }, 413)
     const corpus = read()
     if (!chat || indexed !== corpus) {
       chat = createChat(corpus, embed ?? undefined, model)
@@ -173,6 +191,7 @@ export function createChatRoute(corpusPath: string | (() => Corpus), embed: Embe
     const controller = new AbortController()
     res.once?.('close', () => controller.abort())
     const result = await chat(question, previous, controller.signal, group, cohort)
+    if (!res.destroyed && !result.crisis && offerFeedback) result.feedbackId = offerFeedback(result)
     if (!res.destroyed && !result.crisis && req.headers.authorization && remember) {
       // History is optional. A failed write must not hide the answer.
       const stored = await remember(req, question, summary(result)).catch(() => false)

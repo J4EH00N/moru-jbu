@@ -5,7 +5,6 @@ export type LocalModel = {
   answer: (question: string, doc: Doc, previous?: string, signal?: AbortSignal) => Promise<string | undefined>
 }
 
-const endpoint = 'http://127.0.0.1:11434/api/chat'
 const compact = (s: string) => s.normalize('NFKC').replace(/[\s’']/g, '')
 const digits = (s: string) => (s.match(/\d+/g) ?? []).map(n => Number(n))
 
@@ -17,7 +16,7 @@ export function checkedAnswer(result: unknown, lines: string[], title = '') {
   if (!refs.every(n => Number.isInteger(n) && n > 0 && n <= lines.length)) return
   const quote = refs.map(n => lines[n - 1]).join(' ')
   if (compact(quote).length < 5) return
-  if (!/[가-힣]/.test(answer) || answer.length > 260 ||
+  if (!/[가-힣]/.test(answer) || /[\u3040-\u30ff\u3400-\u9fff]/u.test(answer) || answer.length > 260 ||
       /https?:|www\.|@|<|>|(?:0\d{1,2}[- )]\s*\d{3,4}[- ]\d{4})|근거\s*[:：]|확인\s*불가/.test(answer)) return
   const allowed = new Set(digits(quote.replace(/[’'](\d{2})\./g, '20$1.')))
   for (const n of digits(title)) allowed.add(n)
@@ -50,7 +49,9 @@ function passage(doc: Doc, question: string) {
   return text.slice(start, start + 1500)
 }
 
-export function createLocalModel(model = 'qwen3.5:4b', request = fetch): LocalModel {
+export function createLocalModel(model = 'qwen3.5:4b', request = fetch, port = 11434): LocalModel {
+  if (!Number.isInteger(port) || port < 1 || port > 65535) throw Error('Invalid local Ollama port')
+  const endpoint = `http://127.0.0.1:${port}/api/chat`
   async function generate(system: string, input: unknown, properties: object, limit: number, signal?: AbortSignal) {
     const timeout = AbortSignal.timeout(15000)
     const res = await request(endpoint, {

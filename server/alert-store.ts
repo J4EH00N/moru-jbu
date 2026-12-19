@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { Pool } from 'pg'
 import { campuses, emptyProfile, grades, groups, interests, isCohort, todayKst, type Group, type HistoryItem, type Profile, type Subscription } from '../src/chat/alerts.ts'
 import { recommend } from './recommendations.ts'
+import { createFeedback, saveFeedback } from './feedback.ts'
 import type { Doc } from '../src/chat/types.ts'
 import { changeSummary, deadlineOf, follows } from './notice-tracking.ts'
 
@@ -159,5 +160,6 @@ export function createAlertStore(connectionString: string) {
     return (await db.query(`select exists(select 1 from moru.profiles where major <> '' or grade <> '' or
       student_group <> '' or cohort is not null or campus <> '' or cardinality(interests)>0) as enabled`)).rows[0].enabled
   }
-  return { sync, remind, dashboard, change, tracked, hasPreferences, remember, history, close: () => db.end() }
+  const feedback = createFeedback((id, answer, vote) => saveFeedback(db, id, answer, vote))
+  return { sync, remind, dashboard, change, tracked, hasPreferences, remember, history, feedback, close: () => db.end() }
 }

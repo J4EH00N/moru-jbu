@@ -4,6 +4,20 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#ffffff">
+  <style>html.dark { color-scheme: dark; background: #171717 }</style>
+  <script>
+    // 앱을 불러오기 전 첫 화면에도 선택한 테마를 적용한다.
+    (() => {
+      const root = document.documentElement
+      let mode
+      try { mode = localStorage.getItem('moru-theme') } catch {}
+      root.dataset.theme = mode === 'dark' || mode === 'light' ? mode : 'system'
+      if (mode === 'dark' || (mode !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches)) {
+        root.classList.add('dark')
+        document.querySelector('meta[name="theme-color"]').content = '#171717'
+      }
+    })()
+  </script>
   <title>모루 | 중부대학교 고양창의캠퍼스 공지 챗봇</title>
   <link rel="icon" type="image/svg+xml" href="/moru.svg">
 </head>

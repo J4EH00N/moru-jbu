@@ -1,0 +1,51 @@
+.moru-vote { cursor: pointer }
+.moru-vote[aria-pressed=true], .moru-vote[aria-expanded=true] { color: var(--moru-link); background: var(--moru-tint) }
+.moru-vote[aria-pressed=true] svg { fill: color-mix(in srgb, currentColor 18%, transparent) }
+.moru-vote-status { order: 1; display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--moru-link) }
+.moru-vote-status:empty { position: absolute }
+.moru-vote-error, .moru-feedback { order: 2; margin-left: 8px; flex-basis: 100%; min-width: 0 }
+.moru-feedback {
+  padding: 16px;
+  border-radius: 16px;
+  border: 1px solid var(--moru-line);
+  background: var(--card);
+  font-size: 14px;
+  color: var(--foreground);
+  scroll-margin-block: 16px;
+}
+.moru-feedback fieldset { min-width: 0 }
+.moru-feedback legend { font-weight: 600 }
+.moru-reasons { display: flex; flex-wrap: wrap; gap: 6px; margin-block: 12px }
+.moru-reasons label {
+  color: var(--moru-label);
+  font-size: 13px;
+  border: 1px solid var(--moru-line);
+  border-radius: 20px;
+  padding: 6px 12px;
+  cursor: pointer;
+}
+.moru-reasons label:has(:checked), .moru-reasons label:hover {
+  background: var(--moru-tint);
+  color: var(--moru-link);
+  border-color: currentColor;
+}
+.moru-reasons label:has(:focus-visible), .moru-feedback textarea:focus { outline: 2px solid var(--moru-focus); outline-offset: 2px }
+.moru-feedback textarea {
+  display: block;
+  width: 100%;
+  resize: vertical;
+  border-radius: 10px;
+  border: 1px solid var(--moru-line);
+  background: var(--background);
+  padding: 10px 12px;
+}
+.moru-feedback p { margin-top: 8px; font-size: 12px; color: var(--moru-detail) }
+.moru-feedback [role=alert], .moru-vote-error { font-size: 13px; color: var(--moru-danger) }
+.moru-feedback-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 6px; margin-top: 12px }
+.moru-feedback-actions button { cursor: pointer }
+.moru-feedback-actions button:nth-last-child(3) { margin-right: auto; color: var(--moru-danger) }
+@media (pointer: coarse) {
+  .moru-vote { width: 40px; height: 40px; margin-left: -4px }
+  .moru-feedback textarea { font-size: 16px }
+  .moru-feedback-actions button { min-height: 36px }
+}

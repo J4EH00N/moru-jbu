@@ -10,7 +10,7 @@ const campusLinks = [
 
 export function CampusLinks() {
   return (
-    <nav className="campus-side campus-links" aria-label="학교 바로가기">
+    <nav className="campus-links" aria-label="학교 바로가기">
       <h2>학교 바로가기</h2>
       {campusLinks.map(({ label, path, icon: Icon }) => (
         <a key={path} href={`https://www.joongbu.ac.kr/${path}`} target="_blank" rel="noopener noreferrer">
@@ -25,7 +25,7 @@ export function CampusLinks() {
 
 export function CampusBanner() {
   return (
-    <aside className="campus-side campus-banner" aria-label="학교 소식">
+    <aside className="campus-banner" aria-label="학교 소식">
       <a href="https://www.joongbu.ac.kr/board.es?mid=a10302000000&bid=0008" target="_blank" rel="noopener noreferrer">
         <strong>장학금 신청 일정</strong>
         <span>장학 공지 보기 <ArrowUpRight size={16} aria-hidden="true" /></span>

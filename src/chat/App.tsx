@@ -1,14 +1,16 @@
 // 문의처 찾기 화면. 채팅 뼈대는 assistant-ui(MIT) 프리미티브, 카드와 버튼은 shadcn/ui(MIT)다.
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { AccountMenu, AlertCenter, useChatAccount, WatchNotice } from './AlertCenter.tsx'
+import { AnswerFeedback } from './AnswerFeedback.tsx'
 import { CampusLinks, CampusBanner } from './CampusSides.tsx'
 import { summary } from './summary.ts'
+import { MAX_QUESTION_LENGTH, questionLength, questionLimitMessage } from './question.ts'
 import { questionGroup, type Group } from './alerts.ts'
 import {
   ActionBarPrimitive, AssistantRuntimeProvider, AuiIf, ComposerPrimitive, MessagePrimitive,
   ThreadPrimitive, useAuiState, useLocalRuntime, type ChatModelAdapter,
 } from '@assistant-ui/react'
-import { Check, Copy } from 'lucide-react'
+import { ArrowUp, ArrowUpRight, Check, Copy } from 'lucide-react'
 import { MotionConfig } from 'motion/react'
 import contactList from './data/contacts.json' with { type: 'json' }
 import topicData from './data/topics.json' with { type: 'json' }
@@ -88,23 +90,25 @@ function Conversation({group, cohort, historyToken}: {group: Group; cohort: numb
   return (
     <MotionConfig reducedMotion="user">
       <AssistantRuntimeProvider runtime={runtime}>
-        <ThreadPrimitive.Root className="moru-chat flex h-dvh flex-col bg-muted/40">
+        <ThreadPrimitive.Root className="moru-chat grid h-dvh overflow-clip bg-muted/40 dark:bg-background">
           <AccountMenu />
           <ThreadPrimitive.Viewport turnAnchor="top" autoScroll={false} className="moru-viewport relative flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-y-contain [overflow-anchor:none]">
-            <div className="moru-columns">
-              <CampusLinks />
-              <div className="moru-center mx-auto flex w-full max-w-2xl flex-1 flex-col gap-6 px-4 pt-[max(env(safe-area-inset-top),24px)] pb-6">
-                <AuiIf condition={s => s.thread.isEmpty}><Welcome /></AuiIf>
-                <ThreadPrimitive.Messages>
-                  {({ message }) => message.role === 'user'
-                    ? <UserMessage />
-                    : <BotMessage custom={message.metadata.custom} running={message.status?.type === 'running'} />}
-                </ThreadPrimitive.Messages>
-              </div>
-              <CampusBanner />
-            </div>
+            <main className="moru-center mx-auto flex w-full max-w-2xl flex-1 flex-col gap-6 px-4 py-6">
+              <AuiIf condition={s => s.thread.isEmpty}><Welcome /></AuiIf>
+              <AuiIf condition={s => !s.thread.isEmpty}><h1 className="sr-only">모루와의 대화</h1></AuiIf>
+              <ThreadPrimitive.Messages>
+                {({ message }) => message.role === 'user'
+                  ? <UserMessage />
+                  : <BotMessage custom={message.metadata.custom} running={message.status?.type === 'running'} />}
+              </ThreadPrimitive.Messages>
+            </main>
           </ThreadPrimitive.Viewport>
-          <div className="bg-background pt-3 pb-[max(env(safe-area-inset-bottom),12px)]">
+          <div className="campus-side">
+            <CampusBanner />
+            <CampusLinks />
+            <IntroLink />
+          </div>
+          <div className="moru-footer bg-background">
             <Composer />
           </div>
         </ThreadPrimitive.Root>
@@ -121,12 +125,25 @@ const MoruOrb = ({ size, animated = false }: { size: number; animated?: boolean 
   </picture>
 )
 
+const welcomeColors = [
+  'light-dark(#ff0080, #ff87c8)', 'light-dark(#7928ca, #c198ff)',
+  'light-dark(#0070f3, #7195ff)', 'light-dark(#008ec7, #5adeff)',
+]
+
+const IntroLink = () => (
+  <a className="moru-intro" href={import.meta.env.VITE_ONBOARDING_URL?.trim() || 'http://127.0.0.1:5173/'}
+    target="_blank" rel="noopener noreferrer" aria-label="모루 소개 (새 탭)">
+    모루 소개 <ArrowUpRight size={14} aria-hidden />
+  </a>
+)
+
 const Welcome = () => (
   <div className="my-auto flex flex-col items-center gap-4 text-center">
     <MoruOrb size={72} animated />
-    <h1 className="text-2xl font-bold tracking-tight"><AuroraText>어디에 물어봐야 할까요?</AuroraText></h1>
+    <h1 className="text-2xl font-bold tracking-tight"><AuroraText colors={welcomeColors}>어디에 물어봐야 할까요?</AuroraText></h1>
     <p className="text-sm text-muted-foreground">고양창의캠퍼스 공지와 문의처를 찾아드려요.</p>
     <Chips items={CHIPS} />
+    <IntroLink />
   </div>
 )
 
@@ -144,13 +161,16 @@ const Chips = ({ items }: { items: { id: string; label: string }[] }) => (
 
 const UserMessage = () => (
   <MessagePrimitive.Root className="flex scroll-mt-4 justify-end">
-    <div className="max-w-[85%] rounded-2xl rounded-br-md bg-primary px-4 py-2.5 text-primary-foreground"><MessagePrimitive.Parts /></div>
+    <div className="max-w-[85%] [overflow-wrap:anywhere] rounded-2xl rounded-br-md bg-primary px-4 py-2.5 text-primary-foreground dark:bg-secondary dark:text-secondary-foreground"><MessagePrimitive.Parts /></div>
   </MessagePrimitive.Root>
 )
 
 function BotMessage({ custom, running }: { custom: Record<string, unknown>; running: boolean }) {
   const reply = custom.reply as ChatReply | null | undefined
   const root = useRef<HTMLDivElement>(null)
+  // 한 번 조작한 답변은 포커스가 빠져도 등장 효과를 다시 재생하지 않는다.
+  const [interacted, setInteracted] = useState(false)
+  const reveal = custom.animate && !interacted
   // 긴 답변이 채워져도 방금 보낸 질문과 첫 문장을 한 화면에서 읽을 수 있게 한다.
   useLayoutEffect(() => {
     if (running) return
@@ -164,7 +184,8 @@ function BotMessage({ custom, running }: { custom: Record<string, unknown>; runn
   return (
     <MessagePrimitive.Root ref={root} className="flex items-start gap-2.5">
       <MoruOrb size={28} animated={running} />
-      <div className={`min-w-0 flex-1 space-y-3${custom.animate ? ' chat-reveal' : ''}`}>
+      <div className={`min-w-0 flex-1 space-y-3${reveal ? ' chat-reveal' : ''}`}
+        onFocusCapture={reveal ? () => setInteracted(true) : undefined}>
         {running ? (
           <p role="status" className="flex min-h-7 items-center gap-2 text-sm text-muted-foreground">
             학교 공지와 문의처를 찾고 있어요
@@ -172,7 +193,7 @@ function BotMessage({ custom, running }: { custom: Record<string, unknown>; runn
           </p>
         ) : reply ? <ReplyView reply={reply} group={custom.group as Group} /> : <Failed />}
         {reply?.historyFailed && <p className="text-xs text-muted-foreground">이 답변은 대화 기록에 저장하지 못했어요.</p>}
-        <AnswerActions />
+        {!running && <AnswerActions reply={reply} />}
       </div>
     </MessagePrimitive.Root>
   )
@@ -182,19 +203,13 @@ const answerTime = new Intl.DateTimeFormat('ko-KR', {
   timeZone: 'Asia/Seoul', hour: 'numeric', minute: '2-digit', hour12: true,
 })
 
-function AnswerActions() {
+function AnswerActions({reply}: {reply?: ChatReply | null}) {
   const createdAt = useAuiState(s => s.message.createdAt)
-  const copied = useAuiState(s => s.message.isCopied)
-  const Icon = copied ? Check : Copy
+  const feedbackId = reply?.crisis ? undefined : reply?.feedbackId
   return (
-    <ActionBarPrimitive.Root hideWhenRunning className="-ml-2 flex items-center gap-1.5 text-muted-foreground">
-      <ActionBarPrimitive.Copy asChild copiedDuration={1800}>
-        <Button variant="ghost" size="icon" aria-label="답 복사" title={copied ? '복사했어요' : '답 복사'}
-          className="cursor-pointer pointer-coarse:size-10 pointer-coarse:-ml-1">
-          <Icon aria-hidden="true" strokeWidth={1.7} />
-        </Button>
-      </ActionBarPrimitive.Copy>
-      <span className="sr-only" aria-live="polite">{copied ? '답변을 복사했어요.' : ''}</span>
+    <ActionBarPrimitive.Root className="-ml-2 flex flex-wrap items-center gap-1.5 text-muted-foreground">
+      <CopyButton answer value={reply ? summary(reply) : failedSummary} />
+      {feedbackId && <AnswerFeedback key={feedbackId} id={feedbackId} />}
       <time dateTime={createdAt.toISOString()} className="text-[13px] leading-none tabular-nums">
         {answerTime.format(createdAt)}
       </time>
@@ -220,8 +235,7 @@ function ReplyView({ reply, group }: { reply: ChatReply; group: Group }) {
       {reply.answer && <p role="status" className="whitespace-pre-line leading-7">{reply.answer}{reply.generated && <span className="block text-xs text-muted-foreground">모루 AI 요약 · 첫 번째 자료 기준</span>}</p>}
       {sources.length > 0 && <Notices items={sources} group={group} />}
       {!!reply.prompts?.length && (
-        <section aria-label="추천 질문" className="space-y-2">
-          <p>{topic.state === 'decided' ? `${topic.label} 관련 질문` : '게시판별로 공지를 볼 수 있어요.'}</p>
+        <section aria-label="추천 질문">
           <Chips items={reply.prompts.map(label => ({ id: label, label }))} />
         </section>
       )}
@@ -260,8 +274,8 @@ const Failed = () => (
 )
 
 const CrisisCard = ({ contacts }: { contacts: Contact[] }) => (
-  <div className="space-y-3 rounded-xl border border-rose-200 bg-rose-50 p-4">
-    <p className="font-semibold text-rose-900">혼자 견디지 않아도 돼요. 지금 바로 이야기할 수 있는 곳이에요.</p>
+  <div className="space-y-3 rounded-xl border border-rose-200 bg-rose-50 p-4 dark:border-rose-900 dark:bg-rose-950/40">
+    <p className="font-semibold text-rose-900 dark:text-rose-100">혼자 견디지 않아도 돼요. 지금 바로 이야기할 수 있는 곳이에요.</p>
     {contacts.map(c => <ContactCard key={c.id} contact={c} />)}
   </div>
 )
@@ -293,15 +307,38 @@ function ContactCard({ contact, more = [], shine }: { contact: Contact; more?: C
   )
 }
 
-// Spell UI copy-button은 라이선스를 확인하지 못해 shadcn Button과 클립보드 API로 만든다.
-function CopyButton({ value }: { value: string }) {
-  const [done, setDone] = useState(false)
+function CopyButton({ value, answer = false }: { value: string; answer?: boolean }) {
+  const [result, setResult] = useState<'copied' | 'failed'>()
+  const timer = useRef<number | undefined>(undefined)
+  useEffect(() => () => clearTimeout(timer.current), [])
+  const copied = result === 'copied'
+  const Icon = copied ? Check : Copy
   const copy = async () => {
-    await navigator.clipboard?.writeText(value)
-    setDone(true)
-    setTimeout(() => setDone(false), 1500)
+    let ok = false
+    try {
+      await navigator.clipboard.writeText(value)
+      ok = true
+    } catch {
+      // 클립보드를 지원하지 않거나 권한이 거부된 경우도 같은 위치에서 안내한다.
+    }
+    clearTimeout(timer.current)
+    setResult(ok ? 'copied' : 'failed')
+    timer.current = window.setTimeout(() => setResult(undefined), ok ? 1800 : 3500)
   }
-  return <Button variant="outline" onClick={copy}>{done ? '복사됨' : '번호 복사'}</Button>
+  return <span className="relative inline-flex">
+    {answer
+      ? <Button variant="ghost" size="icon" aria-label="답 복사" onClick={copy}
+          title={copied ? '복사했어요' : '답 복사'} data-copied={copied || undefined}
+          className="cursor-pointer pointer-coarse:size-10 pointer-coarse:-ml-1">
+          <Icon aria-hidden="true" strokeWidth={1.7} />
+        </Button>
+      : <Button variant="outline" onClick={copy}>{copied ? '복사됨' : '번호 복사'}</Button>}
+    <span role="status" className={result === 'failed'
+      ? `absolute bottom-full mb-1 rounded-lg bg-foreground px-3 py-2 text-xs whitespace-nowrap text-background ${answer ? 'left-0' : 'right-0'}`
+      : 'sr-only'}>
+      {result === 'failed' ? '복사하지 못했어요.' : copied ? (answer ? '답변을 복사했어요.' : '번호를 복사했어요.') : ''}
+    </span>
+  </span>
 }
 
 // 공지 카드. 공지 본문에 적힌 고양 번호 줄은 그대로 옮기고 그 번호로 바로 걸게 한다.
@@ -318,7 +355,7 @@ const Notices = ({ items, group }: { items: Source[]; group: Group }) => (
         {s.excerpt && <p className="line-clamp-3 text-sm text-muted-foreground">{s.excerpt}</p>}
         {s.ask.map(a => (
           <div key={a.text} className="flex items-center justify-between gap-3 rounded-lg bg-muted px-3 py-2">
-            <p className="min-w-0 text-sm"><span className="text-muted-foreground">공지 속 문의 </span>{a.text}</p>
+            <p className="min-w-0 text-sm"><span className="text-[var(--moru-label)]">공지 속 문의 </span>{a.text}</p>
             <Button variant="outline" size="sm" asChild><a href={`tel:${a.dial}`} aria-label={`${a.text} 전화 걸기`}>전화</a></Button>
           </div>
         ))}
@@ -327,12 +364,27 @@ const Notices = ({ items, group }: { items: Source[]; group: Group }) => (
   </section>
 )
 
-const Composer = () => (
-  <ComposerPrimitive.Root className="moru-center mx-auto w-full max-w-2xl px-4">
-    <div className="flex items-end gap-2 rounded-2xl border bg-background p-2 shadow-sm focus-within:ring-2 focus-within:ring-ring/40">
-      <ComposerPrimitive.Input aria-label="질문 입력" placeholder="예: 휴학 신청은 어디에 물어봐요?" rows={1}
-        className="max-h-32 min-h-10 flex-1 resize-none bg-transparent px-2 py-2 text-base outline-none" />
-      <ComposerPrimitive.Send asChild><Button className="rounded-xl">보내기</Button></ComposerPrimitive.Send>
+function Composer() {
+  const length = useAuiState(s => questionLength(s.composer.text))
+  const tooLong = length > MAX_QUESTION_LENGTH
+  const showCount = length >= MAX_QUESTION_LENGTH * 0.9
+  return <ComposerPrimitive.Root aria-label="모루에 질문하기" className="moru-center mx-auto w-full max-w-2xl px-4"
+    onSubmit={event => { if (tooLong) event.preventDefault() }}>
+    {showCount && <p id="moru-question-length" className="mb-1 px-3 text-right text-xs text-muted-foreground">
+      {tooLong ? <span role="alert" className="text-[var(--moru-danger)]">
+        {questionLimitMessage} {(length - MAX_QUESTION_LENGTH).toLocaleString('ko-KR')}자 줄여 주세요.
+      </span> : length.toLocaleString('ko-KR') + ' / ' + MAX_QUESTION_LENGTH.toLocaleString('ko-KR') + '자'}
+    </p>}
+    <div className="flex items-end gap-3 rounded-[28px] border bg-background py-[7px] pr-[7px] pl-5 transition-colors focus-within:border-foreground/40">
+      <ComposerPrimitive.Input aria-label="질문 입력" placeholder="모루에게 물어보세요" rows={1}
+        aria-invalid={tooLong} aria-describedby={showCount ? 'moru-question-length' : undefined}
+        className="my-2 max-h-30 min-h-6 min-w-0 flex-1 resize-none bg-transparent text-base leading-6 outline-none placeholder:text-muted-foreground" />
+      <ComposerPrimitive.Send asChild disabled={tooLong}>
+        <Button size="icon" aria-label="보내기" title="보내기"
+          className="size-10 cursor-pointer rounded-full bg-foreground text-background hover:bg-foreground/90 disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100">
+          <ArrowUp className="size-5" strokeWidth={2.25} aria-hidden="true" />
+        </Button>
+      </ComposerPrimitive.Send>
     </div>
   </ComposerPrimitive.Root>
-)
+}

@@ -46,6 +46,7 @@ export type TopicReply =
 export type PreviousTurn = { question: string; url: string; topic?: string }
 
 export type ChatReply = {
+  feedbackId?: string
   historyFailed?: boolean
   generated?: boolean
   prompts?: string[]

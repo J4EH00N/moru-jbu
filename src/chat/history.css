@@ -1,0 +1,123 @@
+.moru-history-content { display: contents }
+.moru-history-panel {
+  grid-area: 2 / 1;
+  z-index: 1;
+  justify-self: start;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  width: var(--history-width);
+  padding: 8px 12px 8px max(12px, env(safe-area-inset-left));
+  background: light-dark(#f5f6f8, #121212);
+  border-right: 1px solid var(--moru-line);
+  font-size: 14px;
+  letter-spacing: -.02em;
+  color: var(--moru-label);
+  overflow-wrap: anywhere;
+}
+.moru-history-panel[inert] { transform: translateX(-100%); visibility: hidden }
+@media (prefers-reduced-motion: no-preference) {
+  .moru-history-panel[data-slide] {
+    transition: transform 240ms var(--moru-ease-sheet), visibility 240ms;
+  }
+  @media (width < 640px) {
+    .moru-history-panel[data-slide] ~ .moru-viewport { transition: transform 240ms var(--moru-ease-sheet) }
+  }
+  @media (width >= 640px) and ((width < 1200px) or (height < 500px)) {
+    .moru-chat:has(> .moru-history-panel[data-slide]) { transition: grid-template-columns 240ms var(--moru-ease-sheet) }
+  }
+}
+.moru-history-panel :is(button, summary, a):focus-visible,
+.moru-history-search:focus-within { outline: 2px solid var(--moru-focus); outline-offset: -2px }
+.moru-history-panel button { cursor: pointer; border-radius: 6px }
+.moru-history-panel button:hover { text-decoration: underline; text-underline-offset: 3px }
+.moru-history-panel button:disabled { cursor: wait; opacity: .6 }
+.moru-history-search {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 12px;
+  margin-bottom: 10px;
+  border-radius: 10px;
+  background: var(--card);
+  border: 1px solid var(--moru-line);
+  color: var(--moru-detail);
+}
+.moru-history-search input { flex: 1; min-width: 0; color: var(--foreground); outline: none }
+.moru-history-search input::placeholder { color: var(--moru-detail) }
+.moru-history-list {
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--moru-line) transparent;
+}
+.moru-history-empty, .moru-history-list > p {
+  padding: 20px 12px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--moru-detail);
+}
+.moru-history-empty { display: grid; justify-items: center; gap: 6px; word-break: keep-all }
+.moru-history-empty strong { color: var(--foreground); font-weight: 550 }
+.moru-history-list > p[role=alert] { color: var(--moru-danger) }
+.moru-record { border-radius: 10px; margin-bottom: 3px }
+.moru-record:hover { background: light-dark(#f0f1f4, #212121) }
+.moru-record[open] { background: light-dark(#eaeef5, #292929) }
+.moru-record summary {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 3px 9px;
+  padding: 11px 12px;
+  cursor: pointer;
+  border-radius: inherit;
+  color: var(--moru-detail);
+}
+.moru-record summary::-webkit-details-marker { display: none }
+.moru-record summary strong { color: var(--foreground); font-weight: 500 }
+.moru-record:not([open]) strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.moru-record summary time { grid-column: 2 / -1; font-size: 12px }
+.moru-record[open] summary svg:last-of-type { transform: rotate(180deg) }
+.moru-record p { white-space: pre-wrap; font-size: 13px; line-height: 1.65; padding: 0 13px 8px }
+.moru-record .moru-history-actions { justify-content: flex-end; padding: 0 12px 6px }
+.moru-history-tools, .moru-history-actions, .moru-history-tools button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+.moru-history-tools {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  border-top: 1px solid var(--moru-line);
+  margin-top: 8px;
+  padding: 6px 4px 0;
+}
+.moru-history-tools .moru-history-actions { margin-left: auto }
+.moru-history-panel button { min-height: 32px; padding-inline: 3px }
+.moru-history-panel .moru-delete { color: var(--moru-danger) }
+@media (max-width: 600px) {
+  .moru-history-search input { font-size: 16px }
+}
+
+@media (max-height: 560px) {
+  .moru-chat .moru-account { padding-block: max(4px, env(safe-area-inset-top)) 2px }
+  .moru-history-search { padding-block: 5px; margin-bottom: 4px }
+  .moru-history-tools { margin-top: 3px; padding-top: 2px }
+  .moru-record summary { padding-block: 6px }
+  .moru-footer textarea { max-height: 72px }
+}
+
+/* 분할 화면이나 키보드로 높이가 줄어도 대화, 기록, 입력창을 각각 스크롤할 수 있게 한다. */
+@media (max-width: 639px) and (max-height: 560px) {
+  .moru-chat .moru-viewport { min-height: min(84px, 24dvh) }
+}
+@media (max-width: 639px) and (max-height: 410px) {
+  .moru-chat:has(> .moru-history-panel:not([inert])) .moru-footer textarea { max-height: 48px }
+}
+@media (max-width: 639px) and (max-height: 369px) {
+  .moru-chat:has(> .moru-history-panel:not([inert])) .moru-footer textarea { max-height: 24px }
+}

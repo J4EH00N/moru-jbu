@@ -1,39 +1,131 @@
-.moru-columns { display: contents }
 .campus-side { display: none }
+.moru-intro {
+  display: inline-flex;
+  align-self: center;
+  align-items: center;
+  gap: 3px;
+  min-height: 36px;
+  padding-inline: 10px;
+  font-size: 13px;
+  color: var(--moru-detail);
+}
+.moru-intro:hover { color: var(--moru-link); text-decoration: underline }
+.moru-intro:focus-visible { outline: 2px solid var(--moru-focus) }
 
-/* 입력창과 대화 본문은 가운데 정렬하고, 양쪽 영역은 같은 스크롤 안에서 고정한다. */
-@media (min-width: 1200px) and (min-height: 500px) {
-  .moru-chat {
-    --page-width: min(100vw - 88px, 1360px);
-    --chat-width: min(54vw, 736px);
-    --side-width: min(16.5vw, 240px);
+.moru-chat {
+  --chat-gap: 12px;
+  --right-inset: max(16px, env(safe-area-inset-right));
+  --history-width: min(304px, 100vw - 48px);
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+.moru-account { grid-area: 1 / 1 / 2 / -1; z-index: 2 }
+.moru-viewport { grid-area: 2 / 1 / 3 / -1; min-width: 0 }
+.moru-footer {
+  grid-area: 3 / 1 / 4 / -1;
+  min-width: 0;
+  padding-block: var(--chat-gap) max(var(--chat-gap), env(safe-area-inset-bottom));
+}
+@media (width < 640px) {
+  .moru-chat { --chat-gap: 8px }
+}
+@media (max-height: 560px) {
+  .moru-chat { --chat-gap: 4px }
+}
+
+/* 모바일 브라우저 상단 바 아래에서 상태 표시줄 높이를 다시 더하지 않는다. */
+@media (width < 640px) and (display-mode: browser) {
+  .moru-chat .moru-account { padding-block: var(--chat-gap) }
+}
+@media (width < 640px), (pointer: coarse) and (height < 500px) {
+  /* 시스템 내비게이션 영역을 제외한 뒤에도 입력창 아래에 여백을 남긴다. */
+  .moru-footer { padding-block-end: calc(env(safe-area-inset-bottom, 0px) + 2 * var(--chat-gap)) }
+}
+
+/* 좁은 화면에서는 입력창을 그대로 두고 대화 본문만 옆으로 민다. */
+.moru-history-dismiss { display: none }
+@media (width < 640px) {
+  .moru-history-panel:not([inert]) ~ .moru-viewport {
+    transform: translateX(var(--history-width));
+    interactivity: inert;
   }
-  .moru-chat .moru-account { width: var(--page-width); padding-inline: 0 }
-  .moru-viewport { scrollbar-gutter: stable both-edges }
-  .moru-columns {
-    display: grid;
-    flex: 1 0 auto;
-    grid-template-columns: var(--side-width) var(--chat-width) var(--side-width);
-    justify-content: space-between;
-    width: var(--page-width);
-    margin-inline: auto;
-  }
-  .moru-center { max-width: var(--chat-width); padding-inline: 0; min-width: 0 }
-  .campus-side {
+  .moru-history-dismiss {
     display: block;
-    position: sticky;
-    top: 24px;
-    align-self: start;
-    margin-block: 24px;
-    border-radius: 18px;
-    letter-spacing: -.025em;
+    grid-area: 2 / 1;
+    margin-left: var(--history-width);
+    z-index: 1;
+    background: rgb(0 0 0 / 15%);
   }
+}
+
+/* 태블릿과 가로 모드에서는 기록 옆에 대화와 입력창을 나란히 둔다. */
+@media (width >= 640px) and ((width < 1200px) or (height < 500px)) {
+  .moru-chat {
+    --history-width: clamp(224px, 31vw, 300px);
+    grid-template-columns: 0 minmax(0, 1fr);
+  }
+  .moru-chat:has(> .moru-history-panel:not([inert])) {
+    grid-template-columns: var(--history-width) minmax(0, 1fr);
+  }
+  .moru-chat .moru-history-panel { grid-row: 2 / -1 }
+  .moru-viewport, .moru-footer { grid-column: 2 }
+}
+
+/* 좌우 목록을 스크롤해도 대화와 입력창은 가운데에 둔다. */
+@media (min-width: 1200px) and (min-height: 500px) {
+  .moru-viewport .moru-intro { display: none }
+  .moru-chat {
+    --chat-width: min(54vw, 736px);
+    /* 양쪽 열에서 같은 폭을 쓰되 오른쪽은 화면 끝 여백을 포함한다. */
+    --side-width: min(280px, 100% - 16px);
+    grid-template-columns: minmax(0, 1fr) var(--chat-width) minmax(0, 1fr);
+  }
+  .moru-viewport { scrollbar-gutter: stable both-edges }
+  .moru-center { max-width: var(--chat-width); padding-inline: 0; min-width: 0 }
+
+  /* 상단 메뉴 높이만 공유하고, 입력창이 커져도 기록 목록의 높이는 유지한다. */
+  .moru-chat .moru-history-panel {
+    grid-area: 1 / 1 / -1 / 2;
+    display: grid;
+    grid-template-rows: subgrid;
+    grid-template-columns: minmax(0, 1fr);
+    width: var(--side-width);
+    padding-block: 0;
+  }
+  .moru-history-panel .moru-history-content {
+    grid-row: 2 / -1;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    padding-top: 10px;
+  }
+  .moru-history-panel .moru-history-tools {
+    margin: 8px 0 0;
+    padding: 0 4px max(var(--chat-gap), env(safe-area-inset-bottom));
+  }
+  .moru-history-panel .moru-history-tools button { min-height: 56px }
+  .campus-side {
+    grid-area: 2 / 3;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    justify-self: end;
+    align-self: start;
+    width: calc(var(--side-width) - var(--right-inset));
+    margin: 24px var(--right-inset) 0 0;
+    max-height: calc(100% - 40px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+  .campus-side > * { flex: none; border-radius: 18px; letter-spacing: -.025em }
 }
 
 .campus-links {
   padding: 21px 12px 12px;
-  background: white;
-  border: 1px solid #e5e7ec;
+  background: var(--card);
+  border: 1px solid var(--moru-line);
 }
 .campus-links h2 { margin: 0 10px 12px; font-size: 16px; font-weight: 650 }
 .campus-links a {
@@ -43,12 +135,12 @@
   padding: 0 10px;
   min-height: 44px;
   border-radius: 10px;
-  color: #394458;
+  color: var(--moru-label);
   font-size: 14px;
   font-weight: 500;
 }
-.campus-links a svg:last-child { margin-left: auto; color: #98a1b1 }
-.campus-links a:hover, .campus-links a:focus-visible { color: #2353cd; background: #f1f5ff }
+.campus-links a svg:last-child { margin-left: auto; color: light-dark(#98a1b1, var(--muted-foreground)) }
+.campus-links a:hover, .campus-links a:focus-visible { color: var(--moru-link); background: var(--moru-tint) }
 .campus-links a:hover svg:last-child { color: inherit }
 
 .campus-banner a {
@@ -56,9 +148,9 @@
   min-height: 247px;
   padding: 23px 21px;
   border-radius: inherit;
-  color: #132d69;
-  background: url('./scholarship.svg') no-repeat center bottom 4px / 100% auto,
-    linear-gradient(140deg, #edf5ff 0%, #dfebff 54%, #dcdfff 100%);
+  color: light-dark(#132d69, #edf3ff);
+  background: url('./scholarship.svg') no-repeat center bottom 4px / min(100%, 240px) auto,
+    linear-gradient(140deg, light-dark(#edf5ff, #1c263a), light-dark(#dfebff, #233357) 54%, light-dark(#dcdfff, #332e57));
 }
 .campus-banner strong { font-size: 21px; font-weight: 700; letter-spacing: -.04em }
 .campus-banner span {
@@ -68,7 +160,14 @@
   margin-top: 6px;
   font-size: 14px;
   font-weight: 550;
-  color: #2756bf;
+  color: light-dark(#2756bf, #afc9ff);
 }
 .campus-banner a:hover span { text-decoration: underline; text-underline-offset: 4px }
-.campus-side a:focus-visible { outline: 2px solid #316aea; outline-offset: 2px }
+.campus-side a:focus-visible { outline: 2px solid var(--moru-focus); outline-offset: -3px }
+
+@media (max-height: 710px) {
+  .campus-banner a { min-height: 155px; padding-block: 12px; background-size: auto 48%, cover }
+  .campus-links { padding-block: 12px 6px }
+  .campus-links h2 { margin-bottom: 5px }
+  .campus-links a { min-height: 38px }
+}

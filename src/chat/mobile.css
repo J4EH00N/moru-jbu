@@ -1,0 +1,140 @@
+@media (max-width: 550px) {
+  .moru-panel { transform-origin: bottom }
+  .moru-panel-content { padding-top: 0 }
+  .moru-head {
+    padding: 22px 0 8px;
+    margin-block: 0 -8px;
+    user-select: none;
+    touch-action: none;
+    cursor: grab;
+  }
+  .moru-head:active { cursor: grabbing }
+  .moru-head::before {
+    content: "";
+    position: absolute;
+    top: 10px;
+    left: calc(50% - 18px);
+    width: 36px;
+    height: 4px;
+    border-radius: 2px;
+    background: color-mix(in srgb, var(--moru-detail) 42%, transparent);
+  }
+  .moru-head button { width: 40px; height: 40px; display: grid; place-items: center }
+  .moru-head button:last-child { margin-right: -8px }
+  .moru-inbox { min-width: 0 }
+  .moru-tabs {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(3,minmax(0,1fr));
+    border-radius: 15px;
+    padding: 4px;
+    background: var(--muted);
+  }
+  .moru-tabs button {
+    position: relative;
+    z-index: 1;
+    min-height: 40px;
+    font-size: 13px;
+    font-weight: 550;
+    border-radius: 12px;
+    color: var(--moru-detail);
+  }
+  .moru-tabs button[data-state=active] { color: var(--moru-link); font-weight: 650 }
+  .moru-tabs button:focus-visible { outline-offset: -2px }
+  /* Two rounded ends travel slightly out of phase when the tab changes. */
+  .moru-tabs::before, .moru-tabs::after {
+    content: "";
+    pointer-events: none;
+    position: absolute;
+    inset: 4px auto 4px 4px;
+    width: calc((100% - 8px) / 3);
+    border-radius: 12px;
+    background: var(--popover);
+    box-shadow: 0 1px 4px #10183012;
+  }
+  .moru-tabs::after { box-shadow: none }
+  .moru-tabs[data-tab=recommendations]::before, .moru-tabs[data-tab=recommendations]::after { transform: translateX(100%) }
+  .moru-tabs[data-tab=saved]::before, .moru-tabs[data-tab=saved]::after { transform: translateX(200%) }
+  .moru-inbox-page:not([hidden]) {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    height: min(49dvh, 390px);
+    margin: 0 -4px;
+    padding: 14px 4px 8px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    outline-offset: -2px;
+  }
+  .moru-inbox-page > * { flex: none }
+  .moru-inbox-page .moru-feed { overflow: visible; max-height: none }
+  .moru-inbox-page > .moru-row { justify-content: flex-end; margin-bottom: -8px }
+  .moru-inbox-page > .moru-row:not(:has(button)), .moru-inbox-page > .moru-row h3 { display: none }
+  .moru-inbox-page .moru-row button { min-height: 34px }
+  .moru-inbox-page .moru-recommend { scroll-margin-block: 22px }
+  .moru-inbox-empty {
+    margin: auto;
+    text-align: center;
+    max-width: 248px;
+    text-wrap: balance;
+    padding-bottom: 20px;
+  }
+  .moru-inbox-empty svg {
+    box-sizing: content-box;
+    margin: 0 auto 16px;
+    background: var(--moru-tint);
+    color: var(--moru-link);
+    padding: 16px;
+    border-radius: 50%;
+  }
+  .moru-inbox-empty strong { font-size: 16px; font-weight: 600 }
+  .moru-inbox-empty p { margin-top: 6px; line-height: 1.7 }
+  .moru-inbox-page .moru-item[data-saved] { background: var(--moru-tint); border-color: var(--moru-focus) }
+  .moru-inbox-page .moru-recommend:has(+ .moru-more[aria-expanded=false]) {
+    margin-bottom: 10px;
+    box-shadow: 0 9px 0 -4px var(--moru-tint), 0 10px 0 -4px var(--moru-line),
+      0 18px 0 -8px var(--muted), 0 19px 0 -8px var(--moru-line);
+  }
+  .moru-more { min-height: 40px }
+}
+
+:root { --moru-ease-sheet: cubic-bezier(.32,.72,0,1) }
+
+@media (max-width: 550px) and (prefers-reduced-motion: no-preference) {
+  :root {
+    --moru-ease-out: cubic-bezier(.23,1,.32,1);
+    --moru-ease-slide: cubic-bezier(.77,0,.175,1);
+  }
+  .moru-panel[open]:not([data-moving]):not(:has(button:focus-visible)) {
+    transition: transform 260ms var(--moru-ease-sheet);
+    @starting-style { transform: translateY(100%) }
+  }
+  .moru-panel[open]::backdrop {
+    transition: opacity 200ms var(--moru-ease-out);
+    @starting-style { opacity: 0 }
+  }
+  .moru-themes:not(:has(:focus-visible)) {
+    transform-origin: var(--radix-dropdown-menu-content-transform-origin, top right);
+    transition: transform 180ms var(--moru-ease-out), opacity 150ms var(--moru-ease-out);
+    @starting-style { opacity: 0; transform: scale(.94) }
+  }
+  .moru-feedback {
+    transform-origin: 12% top;
+    transition: transform 180ms var(--moru-ease-out), opacity 150ms var(--moru-ease-out);
+    @starting-style { opacity: 0; transform: translateY(-6px) scale(.97) }
+  }
+  .moru-vote:focus-visible ~ .moru-feedback { transition: none }
+  .moru-record summary svg:last-of-type { transition: transform 160ms var(--moru-ease-out) }
+  .moru-tabs:not(:has(:focus-visible))::before { transition: transform 250ms var(--moru-ease-slide) }
+  .moru-tabs:not(:has(:focus-visible))::after { transition: transform 200ms var(--moru-ease-slide) }
+  .moru-inbox-page .moru-recommend:nth-of-type(n+3), .moru-inbox-page [data-saved] {
+    transition: transform 200ms var(--moru-ease-out), opacity 160ms var(--moru-ease-out);
+    @starting-style { opacity: 0; transform: translateY(-12px) scale(.97) }
+  }
+  .moru-inbox-page .moru-recommend:nth-of-type(4) { transition-delay: 40ms }
+  .moru-inbox-page .moru-recommend:nth-of-type(n+5) { transition-delay: 80ms }
+  .moru-vote svg { transform-origin: center; transition: transform 150ms var(--moru-ease-out) }
+  .moru-vote:active svg { transform: scale(1.14,.8); transition-duration: 0s }
+  .moru-vote[aria-pressed=true]:not(:active) svg { transform: scale(1.09) }
+}

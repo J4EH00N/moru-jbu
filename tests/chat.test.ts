@@ -88,6 +88,27 @@ test('서버 답: 위기 카드, 확인된 주제 연락처, 확인 안 된 주�
   assert.equal((await chat('가'.repeat(5000))).answer, null)
 })
 
+test('긴 설명 뒤에 붙은 질문까지 읽고 이전 대화와 JSON 기호는 글자 수에서 제외한다', async () => {
+  const route = createChatRoute(() => ({builtAt:'', docs:[]}), null)
+  async function send(question: string) {
+    const previous = {question:'이'.repeat(180), url:'https://www.joongbu.ac.kr/'}
+    const req = Object.assign(Readable.from([JSON.stringify({question, previous})]), {
+      method:'POST', url:'/', headers:{host:'x', origin:'http://x', 'content-type':'application/json'},
+    })
+    let status = 0, body = ''
+    const res = {writeHead: (s: number) => {status = s; return res}, end: (s: string) => {body = s}}
+    await route(req as never, res as never)
+    return {status, ...JSON.parse(body)}
+  }
+  const prefix = '가'.repeat(4092)
+  const accepted = await send(prefix + '\n기숙사')
+  assert.equal(accepted.status, 200)
+  assert.equal(accepted.topic.id, 'dorm')
+  const long = await send(prefix + '가나다라마')
+  assert.equal(long.status, 413)
+  assert.match(long.error, /4,096자/)
+})
+
 test('자료 묶음 파일이 없고 모델을 못 불러와도 연락처는 답한다', async () => {
   const route = createChatRoute('no/such/corpus.json', async () => { throw new Error('offline') })
   const req = Object.assign(Readable.from([JSON.stringify({ question: '기숙사' })]),

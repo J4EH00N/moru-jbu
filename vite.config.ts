@@ -10,12 +10,17 @@ import { createAlerts } from './server/alerts.ts'
 function attachChatApi(server: ViteDevServer | PreviewServer) {
   const env = loadEnv(server.config.mode, server.config.root, ['CHAT_', 'MORU_'])
   const offline = env.CHAT_OFFLINE === '1'
-  const model = offline || env.CHAT_LLM === '0' ? undefined : createLocalModel()
+  const model = offline || env.CHAT_LLM === '0'
+    ? undefined : createLocalModel(undefined, undefined, Number(env.CHAT_OLLAMA_PORT || 11434))
   const file = resolve(server.config.root, env.CHAT_CORPUS || 'server/chat/corpus.json')
   const read = corpusReader(file)
   const alerts = createAlerts(env, file, read)
-  const chat = createChatRoute(read, offline ? null : undefined, model, alerts?.remember)
+  const chat = createChatRoute(read, offline ? null : undefined, model, alerts?.remember, alerts?.feedback.offer)
   server.httpServer?.once('close', () => alerts?.close())
+  server.middlewares.use('/api/feedback', (req, res) => {
+    if (!alerts) return res.writeHead(503).end()
+    alerts.feedback.handle(req, res).catch(() => res.writeHead(503).end())
+  })
   server.middlewares.use('/api/alerts', (req, res) => {
     if (!alerts) return res.writeHead(503).end()
     alerts.handle(req, res).catch(() => res.writeHead(503).end())

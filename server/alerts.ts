@@ -82,5 +82,5 @@ export function createAlerts(env: Record<string,string>, file: string, read: () 
     }
     reply(await store.dashboard(user.id, user.email ?? '모루 회원'))
   }
-  return { handle, remember, close() { clearInterval(timer); void store.close() } }
+  return { handle, remember, feedback: store.feedback, close() { clearInterval(timer); void store.close() } }
 }
