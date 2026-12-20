@@ -17,14 +17,14 @@ export function createAlerts(env: Record<string,string>, file: string, read: () 
     if (!providers || Date.now() >= expires) {
       expires = Date.now() + 60000
       providers = fetch(new URL('/auth/v1/settings', url), {
-        headers: {apikey: key!}, signal: AbortSignal.timeout(2000),
+        headers: {apikey: key!}, signal: AbortSignal.timeout(6000),
       }).then(async response => {
         if (!response.ok) throw Error('Auth settings unavailable')
         const {external} = await response.json()
         return {google: external?.google === true}
       }).catch(() => {
-        expires = Date.now() + 5000
-        return {google:false}
+        expires = 0
+        throw Error('Google 로그인 설정을 불러오지 못했어요.')
       })
     }
     return providers

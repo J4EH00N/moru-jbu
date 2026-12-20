@@ -35,6 +35,15 @@ export function deadlineOf(doc: Doc, group: Group) {
     if (parts.length === 1 && !/마감|기한|까지/.test(line)) continue
     const end = parts.at(-1)!
     if (end.match(new RegExp(date, 'g'))?.length === 1) dates.add(iso(end))
+    else if (parts.length === 2 && parts[0].match(new RegExp(date,'g'))?.length === 1) {
+      // 2026.12.1(화) 09:00~12.4(금) 18:00. Never guess a year across New Year.
+      const start = iso(parts[0])
+      const short = end.match(/^\s*(\d{1,2})[./-]\s*(\d{1,2})(?!\d)/)
+      if (start && short) {
+        const finish = iso(`${start.slice(0,4)}.${short[1]}.${short[2]}`)
+        dates.add(finish >= start ? finish : '')
+      }
+    }
   }
   return dates.size === 1 ? [...dates][0] : ''
 }

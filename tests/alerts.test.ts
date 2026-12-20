@@ -102,6 +102,10 @@ test('학번 연도만 사용하고 질문에 나온 학번과 학기, 안내 �
 })
 
 test('학생 구분별 마감일을 읽고 미정인 편입생에게는 재학생 날짜를 주지 않는다', () => {
+  assert.equal(deadlineOf({...base,text:'접수기간 2026.12.1(화) 09:00~12.4(금) 18:00'},''),'2026-12-04')
+  assert.equal(deadlineOf({...base,text:'신청기간 2026. 9. 28. ~ 10. 30.'},''),'2026-10-30')
+  assert.equal(deadlineOf({...base,text:'신청기간 2026.12.28 ~ 1.4'},''),'')
+  assert.equal(deadlineOf({...base,text:'신청기간 2026.02.24 ~ 2.30'},''),'')
   assert.equal(deadlineOf(base, '편입생'), '')
   assert.equal(deadlineOf(base, ''), '')
   assert.equal(deadlineOf(base, '재학생'), '2027-02-04')
