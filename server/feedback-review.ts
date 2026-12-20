@@ -1,5 +1,5 @@
 import type { Pool } from 'pg'
-import type { FeedbackReason } from '../src/chat/feedback.ts'
+import type { FeedbackReason } from '../src/chat/feedback/feedback.ts'
 
 export const states = {new:'접수', reviewing:'검토 중', fixed:'반영 완료', dismissed:'보류'} as const
 type Review = {

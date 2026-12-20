@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { askLines, bigrams, buildIndex, chunk, search } from '../src/chat/search.ts'
+import { askLines, bigrams, buildIndex, chunk, search } from '../src/chat/search/rank.ts'
 
 const doc = (url: string, title: string, text: string) => ({ url, title, date: '2026-12-01', fetchedAt: '2026-12-18', text })
 const notice = (id: string, title: string, text: string, date: string) =>

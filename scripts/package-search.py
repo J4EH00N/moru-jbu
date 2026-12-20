@@ -14,7 +14,10 @@ with zipfile.ZipFile(out,'w',zipfile.ZIP_DEFLATED) as z:
     z.writestr('package.json',json.dumps({'type':'module','scripts':{'start':'node server/search-server.ts'}}))
     z.writestr('server/chat/corpus.json',json.dumps(corpus,ensure_ascii=False))
     for folder,names in [('server','search-server chat corpus embed notice-answer guides alerts alert-store feedback notice-tracking recommendations refresh-notices'),
-                         ('src/chat','schoolAccount alerts match question search summary feedback')]:
+                         ('src/chat','summary'),
+                         ('src/chat/account','schoolAccount alerts'),
+                         ('src/chat/search','match question rank'),
+                         ('src/chat/feedback','feedback')]:
         for name in names.split():
             z.write(f'{folder}/{name}.ts')
     z.write('scripts/crawl-school.ts')

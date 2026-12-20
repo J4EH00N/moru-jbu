@@ -1,7 +1,7 @@
 import type { Doc } from '../src/chat/types.ts'
-import { groups, type Group } from '../src/chat/alerts.ts'
+import { groups, type Group } from '../src/chat/account/alerts.ts'
 import { dormSchedule } from './notice-answer.ts'
-import { cleanLine } from '../src/chat/search.ts'
+import { cleanLine } from '../src/chat/search/rank.ts'
 
 const compact = (s: string) => s.replace(/\s+/g, '')
 const date = /(20\d\d)[./-]\s*(\d{1,2})[./-]\s*(\d{1,2})(?!\d)/

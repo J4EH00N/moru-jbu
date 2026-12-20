@@ -1,4 +1,4 @@
-import {emptyProfile} from '../src/chat/alerts.ts'
+import {emptyProfile} from '../src/chat/account/alerts.ts'
 import {test, expect} from '@playwright/test'
 import {mockGoogle, submitLogin} from './school-login.ts'
 

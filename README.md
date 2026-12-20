@@ -31,7 +31,11 @@ Azure 서버는 학사, 장학, 비교과, 일반공지에서 수집한 자료�
 
 | 경로 | 역할 |
 | --- | --- |
-| [src/chat](src/chat) | 대화 화면, 주제 분류, 공지 검색 |
+| [src/chat](src/chat) | 대화 화면과 답변 복사, 공통 타입 |
+| [search](src/chat/search) | 질문 길이 검사, 주제 분류, 공지 순위 계산 |
+| [account](src/chat/account) | 학교 로그인, 프로필, 공지 구독과 내 알림 |
+| [history](src/chat/history), [feedback](src/chat/feedback) | 대화 기록과 답변 평가 |
+| [campus](src/chat/campus) | 학교 바로가기와 배너 |
 | [src/chat/data](src/chat/data) | 부서 연락처와 주제별 근거 |
 | [server](server) | 질문 처리, 공지 갱신, 알림과 대화 기록 |
 | [scripts](scripts) | 학교 게시판 수집과 문서 벡터 계산 |

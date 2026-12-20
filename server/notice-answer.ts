@@ -1,4 +1,4 @@
-import { cleanLine } from '../src/chat/search.ts'
+import { cleanLine } from '../src/chat/search/rank.ts'
 import type { Doc, Source } from '../src/chat/types.ts'
 
 // Read both sides of the academic-year cutoff from the same school table.

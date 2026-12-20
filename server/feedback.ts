@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Pool } from 'pg'
-import { feedbackNoteLimit, feedbackReasons, type FeedbackReason, type Vote } from '../src/chat/feedback.ts'
+import { feedbackNoteLimit, feedbackReasons, type FeedbackReason, type Vote } from '../src/chat/feedback/feedback.ts'
 import type { ChatReply } from '../src/chat/types.ts'
 
 type Answer = {

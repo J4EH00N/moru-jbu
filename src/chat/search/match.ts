@@ -1,5 +1,5 @@
 // 질문을 주제, 전공 사무실, 위기 표현으로 나눈다. 화면과 분리한 순수 함수다.
-import type { Contact, Topic, TopicData } from './types.ts'
+import type { Contact, Topic, TopicData } from '../types.ts'
 
 export type TopicMatch =
   | { state: 'decided'; topic: Topic }

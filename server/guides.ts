@@ -1,5 +1,5 @@
-import { normalize } from '../src/chat/match.ts'
-import { titleSearch, type Index } from '../src/chat/search.ts'
+import { normalize } from '../src/chat/search/match.ts'
+import { titleSearch, type Index } from '../src/chat/search/rank.ts'
 import type { Topic } from '../src/chat/types.ts'
 
 // 버튼 문구는 그대로 다시 보낼 수 있는 질문이다. 검색 범위는 해당 주제 안으로 한정한다.

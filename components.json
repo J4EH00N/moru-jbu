@@ -22,7 +22,6 @@
   "menuColor": "default",
   "menuAccent": "subtle",
   "registries": {
-    "@magicui": "https://magicui.design/r/{name}",
-    "@smoothui": "https://smoothui.dev/r/{name}.json"
+    "@magicui": "https://magicui.design/r/{name}"
   }
 }

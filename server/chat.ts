@@ -1,13 +1,13 @@
 // POST /api/chat. 회원이 저장에 동의한 경우에만 일반 질문과 답변을 기록한다.
 import { summary } from '../src/chat/summary.ts'
-import { MAX_QUESTION_LENGTH, questionLength, questionLimitMessage } from '../src/chat/question.ts'
+import { MAX_QUESTION_LENGTH, questionLength, questionLimitMessage } from '../src/chat/search/question.ts'
 import { corpusReader } from './corpus.ts'
-import { groups, isCohort, questionGroup, type Group } from '../src/chat/alerts.ts'
+import { groups, isCohort, questionGroup, type Group } from '../src/chat/account/alerts.ts'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import contactList from '../src/chat/data/contacts.json' with { type: 'json' }
 import topicData from '../src/chat/data/topics.json' with { type: 'json' }
-import { matchQuestion, normalize, withSemantic } from '../src/chat/match.ts'
-import { buildIndex, dot, hybrid, search, titleSearch } from '../src/chat/search.ts'
+import { matchQuestion, normalize, withSemantic } from '../src/chat/search/match.ts'
+import { buildIndex, dot, hybrid, search, titleSearch } from '../src/chat/search/rank.ts'
 import type { ChatReply, Contact, Corpus, Source, Topic, TopicData, TopicReply, PreviousTurn } from '../src/chat/types.ts'
 import { embed as modelEmbed, type Embed } from './embed.ts'
 

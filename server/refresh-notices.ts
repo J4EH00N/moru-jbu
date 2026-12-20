@@ -1,8 +1,8 @@
 import { renameSync, writeFileSync } from 'node:fs'
 import { BOARDS, get, parseList, parseView, SITE, skipTitle } from '../scripts/crawl-school.ts'
 import type { Corpus } from '../src/chat/types.ts'
-import { todayKst } from '../src/chat/alerts.ts'
-import { chunk } from '../src/chat/search.ts'
+import { todayKst } from '../src/chat/account/alerts.ts'
+import { chunk } from '../src/chat/search/rank.ts'
 import { embed } from './embed.ts'
 
 function save(file: string, data: unknown) {

@@ -1,6 +1,5 @@
 // 학교 자료 묶음 검색. 형태소 분석기 없이 글자 두 개씩 끊은 조각(바이그램)으로 BM25 점수를 내고, 벡터가 있으면 의미 순위와 합친다.
-// ponytail: 질문마다 모든 조각을 훑는다(지금 1,013개). 수만 개를 넘어 느려지면 역색인이나 벡터 색인을 검토한다.
-import type { Ask, Doc, Source } from './types.ts'
+import type { Ask, Doc, Source } from '../types.ts'
 
 const K1 = 1.2
 const B = 0.75
@@ -33,7 +32,6 @@ export function chunk(text: string, size = 600): string[] {
 }
 
 // fresh: 관련도에 곱하는 날짜 가중. 공지는 자료 묶음의 가장 최근 공지보다 1년 오래되면 0.8배까지 낮추고 안내 페이지는 1배다.
-// ponytail: 직선 감소 하나뿐이다. 학기 단위로 끊어야 할 일이 생기면 그때 바꾼다.
 type Entry = { doc: Doc; text: string; tf: Map<string, number>; length: number; fresh: number }
 export type Index = { entries: Entry[]; df: Map<string, number>; average: number }
 

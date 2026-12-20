@@ -3,8 +3,8 @@ import assert from 'node:assert/strict'
 import contactList from '../src/chat/data/contacts.json' with { type: 'json' }
 import topicData from '../src/chat/data/topics.json' with { type: 'json' }
 import questions from './fixtures/chat-questions.json' with { type: 'json' }
-import { majorKeys, matchQuestion, normalize, suggestions, withSemantic, type TopicMatch } from '../src/chat/match.ts'
-import { buildIndex, hybrid } from '../src/chat/search.ts'
+import { majorKeys, matchQuestion, normalize, suggestions, withSemantic, type TopicMatch } from '../src/chat/search/match.ts'
+import { buildIndex, hybrid } from '../src/chat/search/rank.ts'
 import type { Contact, TopicData } from '../src/chat/types.ts'
 import { createChat, createChatRoute } from '../server/chat.ts'
 import { Readable } from 'node:stream'

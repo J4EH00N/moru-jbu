@@ -1,7 +1,7 @@
 // 수집한 자료 묶음의 조각마다 e5 벡터를 붙인다. npm run crawl 끝에 돌고, npm run embed로 따로 돌릴 수도 있다.
 import { readFileSync, writeFileSync } from 'node:fs'
 import { embed } from '../server/embed.ts'
-import { chunk } from '../src/chat/search.ts'
+import { chunk } from '../src/chat/search/rank.ts'
 import type { Corpus } from '../src/chat/types.ts'
 
 const file = process.argv[2] ?? 'server/chat/corpus.json'

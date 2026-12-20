@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useAuiState } from '@assistant-ui/react'
 import { ArrowUpRight, Phone, ChevronDown, MessageSquare, Search, Settings2, Trash2 } from 'lucide-react'
-import type { HistoryItem } from './alerts.ts'
+import type { HistoryItem } from '../account/alerts.ts'
 import './history.css'
 
 type HistoryProps = {

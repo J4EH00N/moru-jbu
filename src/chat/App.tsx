@@ -1,11 +1,11 @@
 // 문의처 찾기 화면. 채팅 뼈대는 assistant-ui(MIT) 프리미티브, 카드와 버튼은 shadcn/ui(MIT)다.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { AccountMenu, AlertCenter, useChatAccount, WatchNotice } from './AlertCenter.tsx'
-import { AnswerFeedback } from './AnswerFeedback.tsx'
-import { CampusLinks, CampusBanner } from './CampusSides.tsx'
+import { AccountMenu, AlertCenter, useChatAccount, WatchNotice } from './account/AlertCenter.tsx'
+import { AnswerFeedback } from './feedback/AnswerFeedback.tsx'
+import { CampusLinks, CampusBanner } from './campus/CampusSides.tsx'
 import { summary } from './summary.ts'
-import { MAX_QUESTION_LENGTH, questionLength, questionLimitMessage } from './question.ts'
-import { questionGroup, type Group } from './alerts.ts'
+import { MAX_QUESTION_LENGTH, questionLength, questionLimitMessage } from './search/question.ts'
+import { questionGroup, type Group } from './account/alerts.ts'
 import {
   ActionBarPrimitive, AssistantRuntimeProvider, AuiIf, ComposerPrimitive, MessagePrimitive,
   ThreadPrimitive, useAuiState, useLocalRuntime, type ChatModelAdapter,
@@ -14,14 +14,14 @@ import { ArrowUp, ArrowUpRight, Check, Copy } from 'lucide-react'
 import { MotionConfig } from 'motion/react'
 import contactList from './data/contacts.json' with { type: 'json' }
 import topicData from './data/topics.json' with { type: 'json' }
-import { suggestions } from './match.ts'
+import { suggestions } from './search/match.ts'
 import type { ChatReply, Contact, Source, TopicData } from './types.ts'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { AuroraText } from '@/components/ui/aurora-text'
 import { ShineBorder } from '@/components/ui/shine-border'
-import moruStill from './moru-orb.png'
-import moruMotion from './moru-orb.webp'
+import moruStill from './assets/moru-orb.png'
+import moruMotion from './assets/moru-orb.webp'
 
 const MAIN_LINE = (contactList as Contact[]).find(c => c.id === 'main-line')!
 const CHIPS = suggestions((topicData as TopicData).topics)

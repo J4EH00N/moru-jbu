@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { Pool } from 'pg'
 import { createAlertStore } from '../server/alert-store.ts'
-import { todayKst } from '../src/chat/alerts.ts'
+import { todayKst } from '../src/chat/account/alerts.ts'
 import { removeTestMessages, signupMessage } from './signup-mail.ts'
 
 test('로컬 Supabase에서 구독자별 후속 공지, 중복 방지와 읽음 상태를 검증한다', async () => {

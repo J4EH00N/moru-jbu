@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Check } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { campuses, emptyProfile, grades, groups, interests, lastCohort, type Group, type Profile } from './alerts.ts'
-import contactList from './data/contacts.json' with { type: 'json' }
+import contactList from '../data/contacts.json' with { type: 'json' }
 
 const majors = [...new Set(contactList.flatMap(contact => contact.majors ?? []))].sort()
 

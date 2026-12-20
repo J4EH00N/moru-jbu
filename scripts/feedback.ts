@@ -1,7 +1,7 @@
 import { Pool } from 'pg'
 import { loadEnv } from 'vite'
 import { feedbackReport, reviewFeedback, states } from '../server/feedback-review.ts'
-import { feedbackReasons } from '../src/chat/feedback.ts'
+import { feedbackReasons } from '../src/chat/feedback/feedback.ts'
 
 const args = process.argv.slice(2)
 const cloud = args[0] === '--cloud'

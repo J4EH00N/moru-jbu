@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { Pool } from 'pg'
-import { campuses, emptyProfile, grades, groups, interests, isCohort, todayKst, type Group, type HistoryItem, type Profile, type Subscription } from '../src/chat/alerts.ts'
+import { campuses, emptyProfile, grades, groups, interests, isCohort, todayKst, type Group, type HistoryItem, type Profile, type Subscription } from '../src/chat/account/alerts.ts'
 import { recommend } from './recommendations.ts'
 import { createFeedback, saveFeedback } from './feedback.ts'
 import type { Doc } from '../src/chat/types.ts'

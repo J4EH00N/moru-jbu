@@ -1,4 +1,4 @@
-import { isSchoolSession } from '../src/chat/schoolAccount.ts'
+import { isSchoolSession } from '../src/chat/account/schoolAccount.ts'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { createClient } from '@supabase/supabase-js'
 import { BadInput, createAlertStore } from './alert-store.ts'

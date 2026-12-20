@@ -1,4 +1,4 @@
-import { groups, todayKst, type Interest, type Profile, type Recommendation } from '../src/chat/alerts.ts'
+import { groups, todayKst, type Interest, type Profile, type Recommendation } from '../src/chat/account/alerts.ts'
 import type { Doc } from '../src/chat/types.ts'
 import { deadlineOf } from './notice-tracking.ts'
 
