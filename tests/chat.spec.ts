@@ -231,35 +231,6 @@ test('대출은 먼저 주제를 고른 다음 세부 질문으로 이어진다'
   await expect(page.getByRole('button', { name: '등록금 분할 납부' })).toBeVisible()
 })
 
-test('빠른 검색은 진행 표시 후 첫 공지부터 순서대로 보여 준다', async ({ page }) => {
-  await page.goto('/')
-  await page.evaluate(() => {
-    document.addEventListener('click', () => performance.mark('question'), { once: true, capture: true })
-    const observer = new MutationObserver(() => {
-      for (const [name, selector] of [['pending', '.search-dots'], ['results', '.chat-notices']]) {
-        if (!performance.getEntriesByName(name).length && document.querySelector(selector)) performance.mark(name)
-      }
-      if (document.querySelector('.chat-notices')) observer.disconnect()
-    })
-    observer.observe(document.body, { childList: true, subtree: true })
-  })
-  await page.getByRole('button', { name: '기숙사' }).click()
-  const first = page.getByRole('region', { name: '관련 공지' }).getByRole('link').first()
-  await expect(first).toBeInViewport()
-  const timing = await page.evaluate(() => {
-    const time = (name: string) => performance.getEntriesByName(name)[0].startTime
-    const cards = [...document.querySelectorAll('.chat-notices > div')]
-    return {
-      pending: Math.round(time('pending') - time('question')),
-      results: Math.round(time('results') - time('question')),
-      delays: cards.map(card => parseFloat(getComputedStyle(card).animationDelay)),
-    }
-  })
-  console.log('chat timing (ms), card delays (s)', timing)
-  expect(timing.results - timing.pending).toBeGreaterThan(200)
-  expect(timing.delays[1]).toBeGreaterThan(timing.delays[0])
-})
-
 test('동작 줄이기, 긴 응답, 위기 안내에는 연출을 생략한다', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')

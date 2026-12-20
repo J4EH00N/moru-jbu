@@ -17,7 +17,6 @@ test('첫 화면에는 한글 글꼴 일부와 압축된 로고만 내려받는�
       logo: files.find(file => file.name === logo.currentSrc)?.encodedBodySize,
     }
   })
-  // 분할 전에는 글꼴만 2.06 MB, 로고는 643 KB였다.
   expect(sizes.fonts).toBeGreaterThan(0)
   expect(sizes.fonts).toBeLessThan(1_000_000)
   expect(sizes.logo).toBeGreaterThan(0)
@@ -39,7 +38,7 @@ test('밝은 테마의 큰 제목은 그라데이션의 각 색상에서 대비�
   }
 })
 
-test('모루 로고는 환영 화면과 검색 중에만 움직이고 동작 줄이기를 따른다', async ({ page }) => {
+test('검색이 끝나면 로고가 멈추고 첫 공지가 보인다', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await page.goto('/')
   const welcome = page.locator('picture img[width="72"]')
@@ -59,12 +58,17 @@ test('모루 로고는 환영 화면과 검색 중에만 움직이고 동작 줄
     await gate
     await route.continue()
   })
+  const loading = page.getByText('학교 공지와 문의처를 찾고 있어요')
   const answer = page.locator('picture img[width="28"]').first()
   await page.getByRole('button', { name: '기숙사', exact: true }).click()
   try {
+    await expect(loading).toBeVisible()
     await imageSource(answer).toMatch(moving)
   } finally {
     release()
   }
   await imageSource(answer).toMatch(still)
+  await expect(loading).toBeHidden()
+  const notices = page.getByRole('region', { name: '관련 공지' })
+  await expect(notices.getByRole('link').first()).toBeInViewport()
 })
