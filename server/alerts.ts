@@ -5,6 +5,11 @@ import { BadInput, createAlertStore } from './alert-store.ts'
 import { refreshNotices } from './refresh-notices.ts'
 import type { Corpus } from '../src/chat/types.ts'
 
+export function isOperator(email: string | undefined, configuredEmail: string | undefined) {
+  const admin = configuredEmail?.trim().toLowerCase()
+  return !!admin && email?.toLowerCase() === admin
+}
+
 export function createAlerts(env: Record<string,string>, file: string, read: () => Corpus) {
   const { MORU_SUPABASE_URL: url, MORU_PUBLISHABLE_KEY: key, MORU_DATABASE_URL: connection } = env
   if (!url || !key || !connection) return
@@ -87,7 +92,7 @@ export function createAlerts(env: Record<string,string>, file: string, read: () 
     if (!admin && !deleting && !history && (req.url !== '/' || !['GET','POST'].includes(req.method ?? ''))) return reply({}, 404)
     const user = await currentUser(req)
     if (!user) return reply({}, 401)
-    const operator = !!env.MORU_ADMIN_EMAIL?.trim() && user.email?.toLowerCase() === env.MORU_ADMIN_EMAIL.trim().toLowerCase()
+    const operator = isOperator(user.email, env.MORU_ADMIN_EMAIL)
     if (admin && !operator) return reply({},403)
     if (admin && !await store.hasProfile(user.id)) {
       return reply({code:'profile_required'},403)

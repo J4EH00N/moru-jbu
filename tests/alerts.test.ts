@@ -9,8 +9,18 @@ import { refreshNotices } from '../server/refresh-notices.ts'
 import { Readable } from 'node:stream'
 import { daysLeft, emptyProfile, isCohort, type Profile } from '../src/chat/account/alerts.ts'
 import { createChat, createChatRoute } from '../server/chat.ts'
+import { isOperator } from '../server/alerts.ts'
 import { recommend } from '../server/recommendations.ts'
 import type { Doc } from '../src/chat/types.ts'
+
+test('운영 관리는 서버에 지정한 학교 계정 한 명만 사용할 수 있다', () => {
+  const admin = 'operator@jmail.ac.kr'
+  assert.equal(isOperator(admin, ' Operator@jmail.ac.kr '), true)
+  assert.equal(isOperator('student@jmail.ac.kr', admin), false)
+  assert.equal(isOperator(admin, undefined), false)
+  assert.equal(isOperator(undefined, undefined), false)
+  assert.equal(isOperator('', '  '), false)
+})
 
 const base: Doc = {
   url: 'https://www.joongbu.ac.kr/board.es?list_no=359824', board: '일반공지',
