@@ -1,6 +1,5 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useAuiState } from '@assistant-ui/react'
-import type { SupabaseClient } from '@supabase/supabase-js'
 import { Bell, BellRing, Bookmark, CalendarDays, Check, LoaderCircle, ChevronLeft, PanelLeftClose, PanelLeftOpen, UserRound, X } from 'lucide-react'
 import { policyVersion, daysLeft, type Dashboard, type Group, type Subscription } from './alerts.ts'
 import type { Source } from '../types.ts'
@@ -11,14 +10,14 @@ import { ThemeMenu } from '../ThemeMenu.tsx'
 import { useMobileSheet } from './useMobileSheet.ts'
 import { InboxEmpty, InboxSections, type InboxTab } from './InboxSections.tsx'
 import { schoolDomain, isSchoolSession } from './schoolAccount.ts'
-import { Operations } from './Operations.tsx'
+import { AccountError, accountMessage, getConnection, resetConnection, type Connection } from './connection.ts'
 import { GoogleIcon } from './SocialLogin.tsx'
 import './alerts.css'
 import '../mobile.css'
 
 type Target = Pick<Source, 'url' | 'title'> & { group: Group }
-type Connection = { client: SupabaseClient; google: boolean }
-type Panel = 'admin' | 'withdraw' | 'login' | 'profile' | 'inbox'
+type AccountChange = {action:string; [field: string]:unknown}
+type Panel = 'withdraw' | 'login' | 'profile' | 'inbox'
 const empty: Dashboard = { subscriptions: [], alerts: [], recommendations: [] }
 const Center = createContext<{
   data: Dashboard
@@ -28,28 +27,27 @@ const Center = createContext<{
   thread: number
 } | null>(null)
 const pendingKey = 'moru-pending-notice'
-let connection: Promise<Connection> | undefined
 const retryDelays = [2000, 5000, 15000]
 
-async function connect() {
-  const response = await fetch('/api/alerts/config', {signal: AbortSignal.timeout(10000)})
-  if (!response.ok) throw Error('로그인 설정을 불러오지 못했어요.')
-  const {url, key, google} = await response.json()
-  const {createClient} = await import('@supabase/supabase-js')
-  return {client: createClient(url, key, { auth: { flowType: 'pkce' } }), google}
-}
-
-async function request(token: string, body?: object): Promise<Dashboard> {
+async function request(token: string, body?: AccountChange): Promise<Dashboard> {
   const result = await fetch('/api/alerts', {
     method: body ? 'POST' : 'GET',
     signal: body ? undefined : AbortSignal.timeout(12000),
     headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
     body: body && JSON.stringify(body),
   })
-  if (result.status === 401) throw Error('로그인 시간이 지났어요. 다시 로그인해 주세요.')
-  if (result.status === 400) throw Error('공지와 입력한 항목을 다시 확인해 주세요.')
-  if (!result.ok) throw Error(body ? '변경 사항을 저장하지 못했어요. 다시 시도해 주세요.' : '알림을 불러오지 못했어요. 잠시 뒤 다시 시도해 주세요.')
-  return result.json()
+  if (result.status === 401) throw new AccountError('로그인 시간이 지났어요. 다시 로그인해 주세요.')
+  if (result.status === 400 && body?.action==='profile') {
+    throw new AccountError('학교 정보를 저장하지 못했어요. 캠퍼스와 입력한 내용을 확인해 주세요.')
+  }
+  if (result.status === 400 && body?.action==='save') {
+    throw new AccountError('공지를 저장하지 못했어요. 공지 원문과 마감일을 확인해 주세요.')
+  }
+  if (result.status === 429) throw new AccountError('요청이 많아요. 1분 뒤 다시 시도해 주세요.')
+  if (!result.ok) throw new AccountError(body ? '변경 사항을 저장하지 못했어요. 다시 시도해 주세요.' : '알림을 불러오지 못했어요. 잠시 뒤 다시 시도해 주세요.')
+  const data = await result.json()
+  if (!data?.user || !Array.isArray(data.alerts) || !Array.isArray(data.subscriptions) || !Array.isArray(data.recommendations)) throw Error()
+  return data
 }
 
 export function useChatAccount() {
@@ -90,13 +88,13 @@ export function AccountMenu() {
           <PanelIcon size={20} aria-hidden />
         </button>}
       {ctx && (ctx.reconnect
-        ? <button onClick={ctx.reconnect}>로그인 연결 실패 · 다시 시도</button>
+        ? <button onClick={ctx.reconnect}>로그인 다시 연결</button>
         : ctx.token ? <>
         <button onClick={()=>ctx.open()}><Bell size={17}/>내 알림
           {unread > 0 && <span className="moru-count"><span key={unread}>{unread}</span></span>}
         </button>
         {ctx.data.operator && ctx.data.refreshWarning && ctx.data.user?.configured &&
-          <button className="moru-refresh-warning" onClick={()=>ctx.open(undefined,'admin')} aria-label="공지 갱신 확인" title="공지 갱신 확인">!</button>}
+          <a className="moru-refresh-warning" href="/admin" aria-label="학교 공지 확인하기" title="학교 공지 확인하기">!</a>}
         <button className="moru-me" onClick={()=>ctx.open(undefined,'profile')}><UserRound size={17}/>내 프로필</button>
       </> : <button className="moru-join" onClick={()=>ctx.open(undefined,'login')}>로그인</button>)}
       <ThemeMenu />
@@ -182,8 +180,7 @@ export function AlertCenter({ children }: {children: ReactNode}) {
   useEffect(() => {
     let closed = false
     let stop: (() => void) | undefined
-    connection ??= connect()
-    connection.then(result => {
+    getConnection().then(result => {
       if (closed) return
       setService(result)
       if (sessionStorage.getItem(pendingKey) && /[?#&]error=/.test(location.href)) {
@@ -227,7 +224,6 @@ export function AlertCenter({ children }: {children: ReactNode}) {
       stop = () => subscription.unsubscribe()
     }).catch(() => {
       if (closed) return
-      connection = undefined
       setConnectionFailed(true)
     })
     return () => { closed = true; stop?.() }
@@ -246,8 +242,7 @@ export function AlertCenter({ children }: {children: ReactNode}) {
         if (id === serial.current) setData(next)
       } catch (err) {
         if (id === serial.current) {
-          setLoadError(err instanceof TypeError || err instanceof DOMException
-            ? '연결을 확인하고 다시 시도해 주세요.' : (err as Error).message)
+          setLoadError(accountMessage(err,'내 정보를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.'))
         }
       } finally { polling = false }
     }
@@ -289,10 +284,10 @@ export function AlertCenter({ children }: {children: ReactNode}) {
     setError('')
     setTip('')
     try { await task() } catch (err) {
-      setError(err instanceof TypeError ? '연결을 확인하고 다시 시도해 주세요.' : (err as Error).message)
+      setError(accountMessage(err,'요청 결과를 확인하지 못했어요. 새로고침한 뒤 확인해 주세요.'))
     } finally { setBusy(false) }
   }
-  const update = (body: object, done?: () => void) => run(async () => {
+  const update = (body: AccountChange, done?: () => void) => run(async () => {
     const id = ++serial.current
     const next = await request(token, body)
     if (id === serial.current) {
@@ -312,12 +307,12 @@ export function AlertCenter({ children }: {children: ReactNode}) {
       if (error) throw error
     } catch {
       sessionStorage.removeItem(pendingKey)
-      throw Error('Google 로그인에 연결하지 못했어요.')
+      throw new AccountError('Google 로그인에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.')
     }
   })
   const signOut = () => run(async () => {
     const {error} = await service!.client.auth.signOut({scope:'local'})
-    if (error) throw Error('로그아웃하지 못했어요.')
+    if (error) throw new AccountError('로그아웃하지 못했어요. 잠시 후 다시 시도해 주세요.')
     sessionStorage.removeItem(pendingKey)
     dialog.current?.close()
   })
@@ -328,8 +323,8 @@ export function AlertCenter({ children }: {children: ReactNode}) {
       signal:AbortSignal.timeout(15000),
     })
     if (result.status === 409 || result.status === 401)
-      throw Error('로그인 상태를 확인할 수 없어요. 다시 로그인해 주세요.')
-    if (!result.ok || (await result.json()).deleted !== true) throw Error('탈퇴하지 못했어요. 잠시 후 다시 시도해 주세요.')
+      throw new AccountError('로그인 상태를 확인할 수 없어요. 다시 로그인해 주세요.')
+    if (!result.ok || (await result.json()).deleted !== true) throw new AccountError('탈퇴하지 못했어요. 잠시 후 다시 시도해 주세요.')
     sessionStorage.removeItem(pendingKey)
     const {error} = await service!.client.auth.signOut({scope:'local'})
     if (error) {
@@ -343,7 +338,7 @@ export function AlertCenter({ children }: {children: ReactNode}) {
 
   const mobileInbox = sheet.mobile && user && panel === 'inbox' && !profile && !target
   const title = !token ? '모루 시작하기' :
-    panel === 'admin' ? '운영 관리' : panel === 'withdraw' ? '회원 탈퇴' : profile ? (user.configured ? '내 프로필' : '내 학교 정보') : target ? '공지 알림 설정' : '내 알림'
+    panel === 'withdraw' ? '회원 탈퇴' : profile ? (user.configured ? '내 프로필' : '내 학교 정보') : target ? '공지 알림 설정' : '내 알림'
   return <Center.Provider value={service || connectionFailed
     ? {data,open,token,thread,reconnect:connectionFailed ? reconnect : undefined} : null}>
     {children}
@@ -359,7 +354,6 @@ export function AlertCenter({ children }: {children: ReactNode}) {
       onClick={e => { if (e.target === e.currentTarget) sheet.dismiss(e.detail) }}>
       <div className="moru-panel-content">
         <div className="moru-head" {...sheet.handle}>
-          {panel==='admin' && <button aria-label="내 프로필로" onClick={()=>open(undefined,'profile')}><ChevronLeft size={20}/></button>}
           {user && target && user.configured &&
             <button aria-label="내 알림으로" onClick={() => open()}><ChevronLeft size={20}/></button>}
           <h2 id="moru-heading">{title}</h2>
@@ -379,7 +373,7 @@ export function AlertCenter({ children }: {children: ReactNode}) {
           <PrivacyNotice/>
           {service?.google ? <Button type="button" variant="outline" className="moru-google" aria-busy={busy} disabled={busy} onClick={login}>
             {busy ? <LoaderCircle className="animate-spin" aria-hidden /> : <GoogleIcon />}학교 Google 계정으로 계속하기
-          </Button> : <button className="moru-link" onClick={() => {connection = undefined; reconnect()}}>Google 로그인 다시 연결</button>}
+          </Button> : <button className="moru-link" onClick={() => {resetConnection(); reconnect()}}>Google 로그인 다시 연결</button>}
           <button type="button" className="moru-guest" disabled={busy} onClick={e => {
             sessionStorage.removeItem(pendingKey)
             sheet.dismiss(e.detail)
@@ -387,16 +381,17 @@ export function AlertCenter({ children }: {children: ReactNode}) {
         </> : !user ? <div className="moru-row">
           {!loadError && <span role="status" className="moru-skeleton"><span className="sr-only">알림을 불러오고 있어요.</span></span>}
           <button onClick={signOut}>로그아웃</button>
-        </div> : panel === 'admin' && data.operator && user.configured ? <Operations token={token}/>
-        : panel === 'withdraw' ? <div className="moru-form">
+        </div> : panel === 'withdraw' ? <div className="moru-form">
           <strong>{user.name}</strong>
           <p>모루 프로필, 대화 기록, 저장한 공지와 알림이 모두 삭제돼요. 다시 가입해도 복구할 수 없어요.</p>
-          <p className="moru-muted">학교 Google 계정과 익명으로 보낸 답변 피드백은 그대로 남아요.</p>
+          <p className="moru-muted">학교 Google 계정과 익명으로 남긴 의견은 그대로 남아요.</p>
           <Button type="button" variant="outline" disabled={busy} onClick={()=>open(undefined,'profile')}>취소</Button>
           <Button type="button" className="moru-logout" disabled={busy} onClick={withdraw}>
             {busy ? '탈퇴 처리 중…' : '모루 계정 영구 삭제'}
           </Button>
-        </div> : profile ? <SchoolProfile manage={data.operator && user.configured ? ()=>open(undefined,'admin') : undefined} withdraw={()=>open(undefined,'withdraw')} user={user} busy={busy} error={error} signOut={signOut} save={values =>
+        </div> : profile ? <SchoolProfile operator={data.operator}
+          submitLabel={user.configured ? '변경 사항 저장' : target ? '저장하고 알림 설정하기' : '저장하고 내 알림 보기'}
+          withdraw={()=>open(undefined,'withdraw')} user={user} busy={busy} error={error} signOut={signOut} save={values =>
           update({action:'profile',...values,policyVersion}, () => {
             setPanel('inbox')
             if (user.configured) dialog.current?.close()
@@ -406,15 +401,15 @@ export function AlertCenter({ children }: {children: ReactNode}) {
             setTarget(undefined)
             setTab('saved')
             setJustSaved(target.url)
-            setTip(values.watching?'내 알림에서 변경 소식을 알려드릴게요.':'공지 원문을 저장했어요.')
+            setTip(values.watching?'공지를 저장했어요. 변경 소식은 ‘내 알림’에서 볼 수 있어요.':'알림 없이 공지만 저장했어요.')
           })}
           remove={() => update({action:'remove',id:saved?.id},()=>{setTarget(undefined);setTab('saved');setTip('저장한 공지와 관련 알림을 지웠어요.')})} />
         : <InboxSections mobile={sheet.mobile} tab={tab} tip={tip} change={next => { setTab(next); setTip(''); setJustSaved('') }}
           news={<>
           <div className="moru-row"><h3>새 소식</h3>
-            {alerts.some(item=>!item.seen) && <button disabled={busy} onClick={()=>update({action:'read'})}>모두 읽음</button>}
+            {alerts.some(item=>!item.seen) && <button disabled={busy} onClick={()=>update({action:'read'})}>모두 읽음으로 표시</button>}
           </div>
-          {!alerts.length && <InboxEmpty mobile={sheet.mobile} tab="news">저장한 공지가 바뀌거나 마감이 다가오면 여기서 알려드려요.</InboxEmpty>}
+          {!alerts.length && <InboxEmpty mobile={sheet.mobile} tab="news">알림을 켠 공지가 바뀌거나 마감일이 다가오면 알려드려요.</InboxEmpty>}
           <div className="moru-feed">{alerts.map(item =>
             <a key={item.id} href={item.url} target="_blank" rel="noreferrer" className="moru-item"
               onClick={()=>{ if (!item.seen) void update({action:'read',id:item.id}) }}>
@@ -450,11 +445,11 @@ export function AlertCenter({ children }: {children: ReactNode}) {
           </button>}
           </>} saved={<>
           {!sheet.mobile && <h3>저장한 공지와 마감일</h3>}
-          {!subscriptions.length && <InboxEmpty mobile={sheet.mobile} tab="saved">답변의 공지에서 ‘변경되면 알려줘’를 눌러 보세요.</InboxEmpty>}
+          {!subscriptions.length && <InboxEmpty mobile={sheet.mobile} tab="saved">채팅 답변에서 ‘변경되면 알려줘’를 누르면 공지를 저장할 수 있어요.</InboxEmpty>}
           {savedItems.map(sub => {
             const left = daysLeft(sub.deadline)
             return <button key={sub.id} className="moru-item" data-saved={sub.url === justSaved || undefined} onClick={()=>open({...sub,group:sub.groupName})}>
-              <span className="moru-fresh">{sub.url === justSaved && <Check className="moru-done" size={15} aria-hidden />}{sub.watching ? '알림 켜짐':'저장만'}{sub.groupName && ' · '+sub.groupName}</span>
+              <span className="moru-fresh">{sub.url === justSaved && <Check className="moru-done" size={15} aria-hidden />}{sub.watching ? '알림 켜짐':'알림 꺼짐'}{sub.groupName && ' · '+sub.groupName}</span>
               <strong>{sub.title}</strong>
               {sub.deadline && <small><CalendarDays size={14}/>{sub.deadline} · {left===0?'오늘 마감':left<0?'마감됨':'D-'+left}{sub.manual?' · 직접 지정':''}</small>}
             </button>
@@ -480,15 +475,15 @@ function SubscriptionForm({target, saved, group, busy, save, remove}: {
   }}>
     <p className="moru-selected">{target.title}</p>
     {saved && <a href={saved.latestUrl} className="moru-link" target="_blank" rel="noreferrer">최근 공지 원문 보기</a>}
-    <label className="moru-choice"><input type="checkbox" checked={watching} onChange={e=>setWatching(e.target.checked)}/>변경과 후속 공지 알림 받기</label>
-    <Groups label="후속 공지 대상" value={saved?.groupName ?? (target.group || group)}/>
-    <label>신청 마감일 직접 지정 (선택)<input type="date" name="deadline" defaultValue={saved?.manual?saved.deadline:''}/></label>
-    <p className="moru-muted">비워 두면 공지에서 확인한 신청 마감일을 사용해요. 날짜가 없는 공지도 구독할 수 있어요.</p>
+    <label className="moru-choice"><input type="checkbox" checked={watching} onChange={e=>setWatching(e.target.checked)}/>공지 변경과 관련 소식 받기</label>
+    <Groups label="나의 재학 상태 (선택)" value={saved?.groupName ?? (target.group || group)}/>
+    <label>신청 마감일 (선택)<input type="date" name="deadline" aria-describedby="moru-deadline-help" defaultValue={saved?.manual?saved.deadline:''}/></label>
+    <p id="moru-deadline-help" className="moru-muted">비워 두면 공지에 나온 마감일을 사용해요. 마감일이 없어도 저장할 수 있어요.</p>
     <Button type="submit" disabled={busy} aria-busy={busy && !confirm}>
       {busy && !confirm ? <LoaderCircle size={16} className="animate-spin" aria-hidden /> : <Bookmark size={16} aria-hidden />}
-      {watching ? '알림 저장' : '공지 저장'}</Button>
+      {watching ? '저장하고 알림 받기' : '알림 없이 저장'}</Button>
     {saved && <button type="button" disabled={busy} className="moru-link" onClick={()=>confirm?remove():setConfirm(true)}>
-      {confirm?'한 번 더 누르면 관련 알림도 삭제돼요':'저장한 공지 삭제'}
+      {confirm?'공지와 관련 알림 함께 삭제':'저장한 공지 삭제'}
     </button>}
   </form>
 }

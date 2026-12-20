@@ -44,12 +44,15 @@ test('학교 Google 첫 로그인 후 학번과 전공을 선택하고 내 프�
   const dialog=page.getByRole('dialog')
   await expect(dialog.getByRole('heading',{name:'내 학교 정보'})).toBeVisible()
   const campus = dialog.locator('[name=campus]')
-  await dialog.getByRole('button',{name:'저장하고 계속'}).click()
+  await dialog.getByRole('button',{name:'저장하고 내 알림 보기'}).click()
   const consent = dialog.getByRole('checkbox',{name:/개인정보 수집/})
   await expect(campus).toBeFocused()
+  expect(await campus.evaluate(el=>(el as HTMLSelectElement).validationMessage)).toBe('소속 캠퍼스를 선택해 주세요.')
+  await expect(dialog.getByRole('combobox',{name:'입학 연도'})).toBeVisible()
   await campus.selectOption('충청국제캠퍼스')
-  await dialog.getByRole('button',{name:'저장하고 계속'}).click()
+  await dialog.getByRole('button',{name:'저장하고 내 알림 보기'}).click()
   await expect(consent).toBeFocused()
+  expect(await consent.evaluate(el=>(el as HTMLInputElement).validationMessage)).toContain('개인정보 수집·이용')
   await dialog.getByRole('button',{name:'내용 보기'}).click()
   await expect(dialog.getByRole('link',{name:/문의/})).toBeVisible()
   await expect(consent).not.toBeChecked()
@@ -75,7 +78,7 @@ test('학교 Google 첫 로그인 후 학번과 전공을 선택하고 내 프�
   await consent.check()
   await dialog.locator('[name=cohort]').selectOption('2024')
   await dialog.locator('[name=major]').fill('정보보호학전공')
-  await dialog.getByRole('button',{name:'저장하고 계속'}).click()
+  await dialog.getByRole('button',{name:'저장하고 내 알림 보기'}).click()
   await expect(dialog.getByRole('heading',{name:'내 알림',exact:true})).toBeVisible()
   await dialog.getByRole('button',{name:'닫기'}).click()
   await page.getByRole('button',{name:'내 프로필'}).click()
@@ -123,7 +126,7 @@ test('회원 탈퇴를 취소하면 요청하지 않고, 삭제를 확정하면 
   await submitLogin(page)
   const button=(name:string)=>page.getByRole('button',{name,exact:true})
   await button('내 프로필').click()
-  await expect(button('운영 관리')).toHaveCount(0)
+  await expect(page.getByRole('link',{name:'운영 관리'})).toHaveCount(0)
   await button('회원 탈퇴').click()
   await button('취소').click()
   expect(calls).toBe(0)
@@ -136,29 +139,109 @@ test('회원 탈퇴를 취소하면 요청하지 않고, 삭제를 확정하면 
   expect(calls).toBe(2)
 })
 
-test('운영 관리에서 갱신 실패를 확인하고 피드백을 검토한다',async({page})=>{
+test('운영 관리에 바로 접속하면 로그인과 관리자 권한을 확인한다',async({page})=>{
+  await mockGoogle(page,{id:'student'})
+  let requested=0
+  await page.route('**/api/alerts/admin',route=>{
+    requested++
+    return route.fulfill({status:403,json:{error:'Forbidden: admin_only'}})
+  })
+  await page.goto('/admin/')
+  await expect(page.getByText('챗봇에서 관리자 계정으로 로그인해 주세요.')).toBeVisible()
+  expect(requested).toBe(0)
+  await page.route('**/api/alerts',route=>route.fulfill({json:{
+    user:{...emptyProfile,configured:true,name:'student'},operator:false,alerts:[],subscriptions:[],recommendations:[],
+  }}))
+  await submitLogin(page)
+  await expect(page.getByRole('button',{name:'내 프로필'})).toBeVisible()
+  await page.goto('/admin')
+  await expect(page.getByRole('alert')).toContainText('관리자 계정으로 다시 로그인해 주세요.')
+  await expect(page.getByText(/Forbidden|admin_only/)).toHaveCount(0)
+  await expect(page.getByRole('button',{name:'새 공지 확인'})).toHaveCount(0)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+})
+
+test('운영 관리 페이지에서 갱신 실패를 확인하고 피드백을 검토한다',async({page})=>{
   await mockGoogle(page,{id:'operator'})
   const user={...emptyProfile,configured:true,campus:'고양창의캠퍼스',name:'student@jmail.ac.kr'}
   await page.route('**/api/alerts',route=>route.fulfill({json:{user,operator:true,refreshWarning:true,alerts:[],subscriptions:[],recommendations:[]}}))
-  let status='new', complete=false
+  let status='new', decision='', complete=false
   await page.route('**/api/alerts/admin',route=>{
     const input=route.request().postDataJSON()
-    if(input?.action==='review') status=input.status
+    if(input?.action==='review') {
+      status=input.status
+      decision=input.note
+    }
     if(input?.action==='refresh') complete=true
     const now=new Date().toISOString()
-    return route.fulfill({json:{profiles:1,questions:5,notices:626,saved:3,success:complete?now:null,
+    const closed=status==='fixed' || status==='dismissed'
+    const item={id:1,status,topic:'기숙사',reason:'schedule',note:'날짜 확인',decision,
+      source_title:'2027학년도 1학기 고양창의캠퍼스 학생생활관 관생모집 안내'}
+    return route.fulfill({json:{profiles:1,questions:5,questionsSince:"2026-12-20T00:00:00Z",notices:626,saved:3,success:complete?now:null,
       runs:[{finished_at:now,complete,updated:0,boards:4,failures:complete?0:1}],
-      summary:{pending:1,up:2,down:1},cases:status==='fixed'?[]:[{id:1,status,topic:'기숙사',reason:'schedule',note:'날짜 확인'}]}})
+      summary:{pending:closed?0:1,up:2,down:1},cases:closed===!!input?.past?[item]:[]}})
   })
   await submitLogin(page)
   const button=(name:string)=>page.getByRole('button',{name,exact:true})
   await button('내 프로필').click()
-  await button('운영 관리').click()
-  await expect(page.getByRole('alert')).toContainText('오류 1건')
-  await button('다시 수집').click()
+  const link=page.getByRole('link',{name:'운영 관리'})
+  await expect(link).toHaveAttribute('href','/admin')
+  await link.focus()
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL('/admin')
+  await expect(page.getByRole('heading',{level:1,name:'운영 관리'})).toBeVisible()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.getByRole('alert')).toContainText('공지를 모두 불러오지 못했어요.')
+  await expect(page.getByRole('row',{name:/미완료 4개 0건 1건/})).toBeVisible()
+  await expect(page.getByText('학교 공지와 안내')).toBeVisible()
+  await expect(page.getByText(/오전 9:00부터/)).toBeVisible()
+  await page.reload()
+  await expect(page.getByRole('alert')).toContainText('잠시 후 다시 확인해 주세요.')
+  await button('새 공지 확인').click()
   await expect(page.getByRole('alert')).toHaveCount(0)
   await button('검토 시작').click()
-  await page.getByLabel('처리 근거').fill('원문 확인')
-  await button('반영 완료').click()
+  const note = page.getByRole('textbox',{name:'검토 내용'})
+  await expect(note).toHaveAccessibleDescription(/보류한 이유/)
+  await note.fill('   ')
+  await button('반영 완료로 표시').click()
+  await expect(note).toBeFocused()
+  expect(await note.evaluate(el=>(el as HTMLTextAreaElement).validationMessage)).toContain('검토 내용')
+  await note.fill('원문 확인')
+  await button('반영 완료로 표시').click()
   await expect(page.getByText('검토할 의견이 없어요.')).toBeVisible()
+  await button('검토 내역').click()
+  await expect(page.getByText('검토 내용 · 원문 확인')).toBeVisible()
+  await expect(page.getByRole('table',{name:'학교 게시판 확인 내역'})).toBeVisible()
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await page.getByRole('link',{name:'챗봇으로 돌아가기'}).click()
+  await expect(page).toHaveURL('/')
+  await page.getByRole('link',{name:'학교 공지 확인하기'}).click()
+  await expect(page).toHaveURL('/admin')
+  await expect(page.getByText('검토할 의견이 없어요.')).toBeVisible()
+})
+
+test('관리 화면에서 오류 코드가 노출되지 않고 비어 있는 기록과 실패를 구분한다',async({page})=>{
+  await mockGoogle(page,{id:'operator'})
+  const user={...emptyProfile,configured:true,campus:'고양창의캠퍼스',name:'student@jmail.ac.kr'}
+  await page.route('**/api/alerts',route=>route.fulfill({json:{user,operator:true,alerts:[],subscriptions:[],recommendations:[]}}))
+  let attempt=0
+  await page.route('**/api/alerts/admin',route=>{
+    if (++attempt===1) return route.fulfill({status:500,json:{error:'Internal Server Error 500'}})
+    if (attempt===2) return route.fulfill({status:200,contentType:'application/json',body:'not-json'})
+    if (route.request().method()==='POST') return route.fulfill({status:409,json:{error:'job_in_progress'}})
+    return route.fulfill({json:{profiles:1,notices:0,saved:0,questions:0,questionsSince:new Date().toISOString(),
+      success:null,runs:[],cases:[],summary:{up:0,down:0,pending:0}}})
+  })
+  await submitLogin(page)
+  await expect(page.getByRole('button',{name:'내 프로필'})).toBeVisible()
+  await page.goto('/admin')
+  for (let i=0;i<2;i++) {
+    await expect(page.getByRole('alert')).toHaveText('운영 현황을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.')
+    await page.getByRole('button',{name:'다시 시도'}).click()
+  }
+  await expect(page.getByText('아직 학교 게시판을 확인한 기록이 없어요.')).toBeVisible()
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  await page.getByRole('button',{name:'새 공지 확인'}).click()
+  await expect(page.getByRole('alert')).toContainText('이미 학교 게시판을 확인 중이에요.')
+  await expect(page.locator('main')).not.toContainText(/null|undefined|job_in_progress|Invalid Date/)
 })

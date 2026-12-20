@@ -17,7 +17,9 @@ export function PrivacyNotice({consent = false}: {consent?: boolean}) {
   return <div className="moru-privacy">
     <div className="moru-privacy-row">
       {consent && <label className="moru-choice">
-        <input type="checkbox" required name="consent"/>개인정보 수집·이용 동의 (필수)
+        <input type="checkbox" required name="consent"
+          onInvalid={e=>e.currentTarget.setCustomValidity('개인정보 수집·이용에 동의해야 학교 정보를 저장할 수 있어요.')}
+          onChange={e=>e.currentTarget.setCustomValidity('')}/>개인정보 수집·이용 동의 (필수)
       </label>}
       <button type="button" className="moru-link" aria-expanded={expanded} aria-controls={id}
         onClick={()=>setExpanded(!expanded)}>
@@ -43,11 +45,12 @@ type SchoolProps = {
   error: string
   save: (values: Profile) => void
   signOut: () => void
-  manage?: () => void
+  operator?: boolean
+  submitLabel: string
   withdraw: () => void
 }
 
-export function SchoolProfile({user,busy,error,save,signOut,withdraw,manage}: SchoolProps) {
+export function SchoolProfile({user,busy,error,save,signOut,withdraw,operator,submitLabel}: SchoolProps) {
   const notice = useRef<HTMLParagraphElement>(null)
   useEffect(() => {
     if (!error) return
@@ -64,16 +67,18 @@ export function SchoolProfile({user,busy,error,save,signOut,withdraw,manage}: Sc
       cohort: fields.get('cohort') ? Number(fields.get('cohort')) : null, campus, interests:selected, historyEnabled:history})
   }}>
     {user.configured && <div className="moru-row"><p className="moru-muted">{user.name}</p>
-      {manage && <button type="button" onClick={manage}>운영 관리</button>}</div>}
-    <p className="moru-muted">소속 캠퍼스를 선택해 주세요. 나머지 정보는 선택 사항이에요.</p>
-    <label>캠퍼스 (필수)<select name="campus" required value={campus} onChange={e=>setCampus(e.target.value as Profile['campus'])}>
+      {operator && <a className="moru-link shrink-0 py-2" href="/admin">운영 관리</a>}</div>}
+    <p className="moru-muted">소속 캠퍼스를 선택해 주세요. 다른 학교 정보는 비워 둬도 돼요.</p>
+    <label>캠퍼스 (필수)<select name="campus" required value={campus}
+      onInvalid={e=>e.currentTarget.setCustomValidity('소속 캠퍼스를 선택해 주세요.')}
+      onChange={e=>{ e.currentTarget.setCustomValidity(''); setCampus(e.target.value as Profile['campus']) }}>
       <option value="" disabled>캠퍼스 선택</option>{campuses.map(c=><option key={c}>{c}</option>)}
     </select></label>
     <div className="moru-school-fields">
-      <label>학번<select name="cohort" defaultValue={user.cohort ?? ''}>
-        <option value="">입학 연도 선택</option>
+      <label>입학 연도<select name="cohort" defaultValue={user.cohort ?? ''}>
+        <option value="">선택 안 함</option>
         {Array.from({length:lastCohort-1999}, (_,i)=>lastCohort-i).map(year=>
-          <option key={year} value={year}>{String(year).slice(-2)}학번</option>)}
+          <option key={year} value={year}>{year}년</option>)}
       </select></label>
       <label>현재 학년<select name="grade" defaultValue={user.grade}><option value="">선택 안 함</option>
         {grades.map(n=><option key={n} value={n}>{n}학년</option>)}
@@ -99,7 +104,7 @@ export function SchoolProfile({user,busy,error,save,signOut,withdraw,manage}: Sc
     </div>
     {!user.configured && <PrivacyNotice consent/>}
     {error && <p ref={notice} tabIndex={-1} className="moru-error" role="alert">{error}</p>}
-    <Button type="submit" disabled={busy}>{user.configured ? '변경 사항 저장' : '저장하고 계속'}</Button>
+    <Button type="submit" disabled={busy}>{submitLabel}</Button>
     <Button className="moru-logout" type="button" disabled={busy} onClick={signOut}>로그아웃</Button>
     {user.configured && <PrivacyNotice/>}
     <button type="button" className="moru-guest" disabled={busy} onClick={withdraw}>회원 탈퇴</button>

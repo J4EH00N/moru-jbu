@@ -77,10 +77,19 @@ export function createAlertStore(connectionString: string) {
         and ($2::uuid is null or owner=$2) on conflict do nothing`, [todayKst(now), owner ?? null])
   }
 
+  async function loadProfile(owner: string) {
+    return (await db.query<Profile & {accepted:boolean}>(`select policy_version=$2 as accepted, major, grade, cohort, student_group as "group", campus, interests,
+      history_enabled as "historyEnabled" from moru.profiles where owner=$1`, [owner,policyVersion])).rows[0]
+  }
+
+  async function hasProfile(owner: string) {
+    const profile = await loadProfile(owner)
+    return !!(profile?.accepted && profile.campus)
+  }
+
   async function dashboard(owner: string, email: string) {
     await remind(Date.now(), owner)
-    const profile = (await db.query<Profile & {accepted:boolean}>(`select policy_version=$2 as accepted, major, grade, cohort, student_group as "group", campus, interests,
-      history_enabled as "historyEnabled" from moru.profiles where owner=$1`, [owner,policyVersion])).rows[0]
+    const profile = await loadProfile(owner)
     if (profile?.grade && !grades.includes(profile.grade)) profile.grade = ''
     if (!profile?.accepted) {
       return {user:{...emptyProfile, ...profile, historyEnabled:false, name:email, configured:false},
@@ -201,5 +210,5 @@ export function createAlertStore(connectionString: string) {
       throw error
     }
   }
-  return { refreshWarning,logRefresh,operations,review,deleteAccount, claimRefresh, sync, remind, dashboard, change, tracked, hasPreferences, remember, history, feedback, close: () => db.end() }
+  return { hasProfile,refreshWarning,logRefresh,operations,review,deleteAccount, claimRefresh, sync, remind, dashboard, change, tracked, hasPreferences, remember, history, feedback, close: () => db.end() }
 }

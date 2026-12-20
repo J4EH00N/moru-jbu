@@ -64,7 +64,7 @@ const server = createServer({ requestTimeout: 15000, headersTimeout: 10000 }, as
     return
   }
   if (req.method !== 'GET' && req.method !== 'HEAD') return res.writeHead(405).end()
-  const key = path === '/' ? '/index.html' : path
+  const key = ['/', '/admin', '/admin/'].includes(path) ? '/index.html' : path
   const body = files.get(key)
   if (!body) return res.writeHead(404).end()
   res.writeHead(200, {'Content-Type':types[extname(key)],

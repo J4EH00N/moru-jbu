@@ -56,7 +56,9 @@ test('로컬 Supabase에서 구독자별 후속 공지, 중복 방지와 읽음 
     await assert.rejects(store.change(a,{...personal,interests:['기숙사','잘못된 값']}))
     await assert.rejects(store.change(a,{...personal,campus:'잘못된 캠퍼스'}))
     await assert.rejects(store.change(a,{...personal,historyEnabled:'true'}))
+    assert.equal(await store.hasProfile(a),false)
     await store.change(a,personal)
+    assert.equal(await store.hasProfile(a),true)
     await store.change(a,personal)
     const events = async () => (await db.query('select history_enabled from moru.consent_events where owner=$1 order by id',[a])).rows
     assert.deepEqual(await events(),[{history_enabled:true}])

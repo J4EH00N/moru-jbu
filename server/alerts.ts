@@ -39,6 +39,7 @@ export function createAlerts(env: Record<string,string>, file: string, read: () 
     return syncing
   }
   let collecting = false
+  const questionsSince = new Date().toISOString()
   let questions = 0
   async function refresh(scheduled = false) {
     if (collecting) return
@@ -90,7 +91,10 @@ export function createAlerts(env: Record<string,string>, file: string, read: () 
     if (!user) return reply({}, 401)
     const operator = !!env.MORU_ADMIN_EMAIL?.trim() && user.email?.toLowerCase() === env.MORU_ADMIN_EMAIL.trim().toLowerCase()
     if (admin && !operator) return reply({},403)
-    const report = async (past=false) => reply({...await store.operations(past), questions, notices:read().docs.length})
+    if (admin && !await store.hasProfile(user.id)) {
+      return reply({code:'profile_required'},403)
+    }
+    const report = async (past=false) => reply({...await store.operations(past), questions, questionsSince, notices:read().docs.length})
     if (admin && req.method === 'GET') return report()
     if (deleting) {
       if (req.headers['x-moru-confirm'] !== 'delete-account' ||

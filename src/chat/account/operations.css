@@ -1,0 +1,96 @@
+.moru-admin {
+  min-height: 100dvh;
+  padding-bottom: max(36px, env(safe-area-inset-bottom));
+  background: light-dark(#f6f8fc, var(--background));
+  line-height: 1.5;
+  font-size: 14px;
+  letter-spacing: -.015em;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.ops-wrap {
+  width: min(1100px, 100%);
+  margin-inline: auto;
+  padding-inline: max(24px, env(safe-area-inset-left)) max(24px, env(safe-area-inset-right));
+}
+.moru-admin header {
+  padding-block: max(14px, env(safe-area-inset-top)) 14px;
+  background: var(--card);
+  border-bottom: 1px solid var(--moru-line);
+}
+.ops-row, .moru-admin :is(h1,h2,a), .ops-votes { display: flex; align-items: center; gap: 10px }
+.ops-row { justify-content: space-between; flex-wrap: wrap }
+.moru-admin :is(h1,h2) { font-size: 19px; font-weight: 700; letter-spacing: -.04em }
+.moru-admin h2 { font-size: 18px }
+.moru-admin h2 svg { width: 20px; color: var(--moru-link) }
+.moru-admin header a { gap: 6px; min-height: 40px; font-weight: 550; color: var(--moru-label) }
+.moru-admin header a:hover { color: var(--moru-link) }
+.moru-admin :is(a,button,textarea):focus-visible { outline: 2px solid var(--moru-focus); outline-offset: 2px }
+.moru-admin button { cursor: pointer; min-height: 38px; padding-inline: 14px; border-radius: 10px }
+.moru-admin button:disabled { cursor: default }
+.moru-admin [data-variant=default] { background: light-dark(#234edb, var(--primary)); color: light-dark(#fff, var(--primary-foreground)) }
+.moru-admin [data-variant=default]:hover { background: light-dark(#193fb8, #95b1ff) }
+.moru-admin main { display: grid; grid-template-columns: minmax(0,1fr); gap: 22px; padding-top: 32px }
+.ops-stats, .moru-admin section, .ops-message {
+  min-width: 0;
+  padding: 24px;
+  border-radius: 18px;
+  background: var(--card);
+  border: 1px solid var(--moru-line);
+}
+.ops-message { text-align: center; padding-block: 56px }
+.ops-message button { margin-top: 18px }
+.ops-stats { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); row-gap: 18px; padding-inline: 8px }
+.ops-stats div { padding-inline: clamp(16px, 2.6vw, 40px) }
+.ops-stats div + div { border-left: 1px solid var(--moru-line) }
+.ops-stats dt, .ops-meta, .ops-votes, .ops-empty { color: var(--moru-detail) }
+.ops-stats dd { margin-top: 4px; font-size: 26px; font-weight: 680; letter-spacing: -.03em }
+.ops-columns { display: grid; grid-template-columns: 5fr 6fr; gap: 22px; align-items: start }
+.ops-meta { margin-top: 8px; font-size: 13px }
+.ops-warning { background: light-dark(#fff0f0, #43232b); color: var(--moru-danger); padding: 12px 14px; border-radius: 10px }
+.moru-admin section .ops-warning { margin-top: 16px }
+.ops-stats time { display: block; font-size: 12px; font-weight: 450; color: var(--moru-detail); letter-spacing: normal }
+.ops-ok { color: light-dark(#10734e, #79debd) }
+.ops-bad { color: var(--moru-danger) }
+.moru-admin table { width: 100%; margin-top: 20px; font-size: 13px }
+.moru-admin :is(td,th) { text-align: right; padding-block: 12px }
+.moru-admin :is(td,th):first-child { text-align: left }
+.moru-admin th { color: var(--moru-detail); font-weight: 550 }
+.moru-admin tbody tr { border-top: 1px solid var(--moru-line) }
+.moru-admin tbody tr:last-child td { padding-bottom: 0 }
+.ops-votes { gap: 6px; min-height: 38px }
+.ops-votes svg { width: 16px }
+.ops-votes svg + span + svg { margin-left: 10px }
+.ops-filter { display: flex; gap: 16px; margin-top: 12px; border-bottom: 1px solid var(--moru-line) }
+.ops-filter button { color: var(--moru-detail); padding: 10px 4px; font-weight: 600; border-radius: 0; border-bottom: 2px solid transparent }
+.ops-filter button[aria-pressed=true] { color: var(--moru-link); border-color: currentColor }
+.ops-filter button:hover { color: var(--moru-link) }
+.ops-empty { padding-block: 40px; text-align: center }
+.moru-admin article { padding-top: 20px }
+.moru-admin article + article { margin-top: 20px; border-top: 1px solid var(--moru-line) }
+.moru-admin article .ops-row { flex-wrap: nowrap; align-items: start }
+.moru-admin h3 { font-size: 16px; font-weight: 650; min-width: 0 }
+.ops-state { flex: none; padding: 4px 9px; border-radius: 8px; font-size: 12px; font-weight: 600; color: var(--moru-link); background: var(--moru-tint) }
+.moru-admin article p { margin-top: 8px; white-space: pre-wrap }
+.moru-admin article > :is(button,form) { margin-top: 16px }
+.moru-admin form label { font-weight: 600 }
+.moru-admin form button { padding-inline: 10px }
+.moru-admin textarea { display: block; padding: 12px; margin: 6px 0 12px; width: 100%; min-height: 92px; border: 1px solid var(--input); border-radius: 10px; font-size: 16px; background: var(--moru-field) }
+.moru-admin form button + button { margin-left: 8px }
+
+@media (max-width: 860px) {
+  .ops-columns { grid-template-columns: minmax(0,1fr) }
+}
+@media (max-width: 640px) {
+  .ops-wrap { padding-inline: max(14px, env(safe-area-inset-left)) max(14px, env(safe-area-inset-right)) }
+  .moru-admin main, .ops-columns { gap: 14px }
+  .moru-admin main { padding-top: 16px }
+  .moru-admin :is(h1,h2) { font-size: 17px; gap: 6px }
+  .moru-admin header a, .ops-stats dt { font-size: 13px }
+  .moru-admin section { padding: 16px }
+  .moru-admin button { min-height: 44px }
+  .ops-stats { grid-template-columns: repeat(2, minmax(0,1fr)); padding: 16px 0 }
+  .ops-stats div:nth-child(odd) { border: 0 }
+  .ops-stats dd { font-size: 22px }
+  .moru-admin table { font-size: 12px; margin-top: 10px }
+}

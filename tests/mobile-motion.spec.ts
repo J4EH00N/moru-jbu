@@ -55,7 +55,12 @@ test('알림의 공지를 펼치고 저장하면 모바일에서 저장한 항�
     if (route.request().method() === 'POST') await pending
     await route.fallback()
   })
-  const save = button(page,'알림 저장')
+  await expect(dialog.getByRole('combobox',{name:'나의 재학 상태 (선택)'})).toBeVisible()
+  const watch=dialog.getByRole('checkbox',{name:'공지 변경과 관련 소식 받기'})
+  await watch.uncheck()
+  await expect(button(page,'알림 없이 저장')).toBeVisible()
+  await watch.check()
+  const save = button(page,'저장하고 알림 받기')
   const width = (await save.boundingBox())!.width
   await save.click()
   try {

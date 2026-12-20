@@ -58,6 +58,8 @@ with tempfile.TemporaryDirectory() as folder:
                 break
             except OSError:
                 time.sleep(.2)
+        for path in ['/admin', '/admin/']:
+            assert urllib.request.urlopen(url+path).read() == (Path(folder)/'dist/index.html').read_bytes()
         req=urllib.request.Request(url+'/api/chat',data=json.dumps({'question':'\uae30\uc219\uc0ac'}).encode(),
             headers={'Content-Type':'application/json','Origin':url})
         reply=json.load(urllib.request.urlopen(req))

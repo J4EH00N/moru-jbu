@@ -26,7 +26,9 @@ function attachChatApi(server: ViteDevServer | PreviewServer) {
     alerts.handle(req, res).catch(() => res.writeHead(503).end())
   })
   server.middlewares.use('/api/chat',(req,res)=>{
-    chat(req,res).catch(()=>res.writeHead(500).end())
+    chat(req,res).then(()=>{
+      if (res.statusCode === 200 && res.writableEnded) alerts?.countQuestion()
+    }).catch(()=>res.writeHead(500).end())
   })
 }
 

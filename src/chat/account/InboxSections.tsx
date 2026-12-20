@@ -14,7 +14,7 @@ const empty = {
 export function InboxEmpty({mobile, tab, children}: {mobile:boolean; tab:InboxTab; children:ReactNode}) {
   const {Icon, title} = empty[tab]
   const description = <p className="moru-muted">{children}</p>
-  if (!mobile) return description
+  if (!mobile) return <p className="moru-muted">{title}. {children}</p>
   return <div className="moru-inbox-empty">
     <Icon size={26} strokeWidth={1.7} aria-hidden />
     <strong>{title}</strong>

@@ -114,9 +114,9 @@ export function ChatHistory({token, visible, enabled, settings, remove}: History
         !items.length ? <div className="moru-history-empty">
           <MessageSquare size={22} aria-hidden />
           <strong>저장된 대화가 없어요</strong>
-          <p>{enabled ? '질문과 답변이 여기에 쌓여요.' : '내 프로필에서 기록 저장을 켜면 다음 대화부터 볼 수 있어요.'}</p>
+          <p>{enabled ? '질문을 보내면 여기서 답변을 다시 볼 수 있어요.' : '내 프로필에서 기록 저장을 켜면 다음 대화부터 볼 수 있어요.'}</p>
         </div> :
-        !results?.length ? <p role="status">검색 결과가 없어요.</p> :
+        !results?.length ? <p role="status">이 단어가 들어간 대화가 없어요. 다른 단어로 검색해 보세요.</p> :
         results.map(item => <details name="moru-records" className="moru-record" key={item.id}
           onToggle={event => {
             setConfirm(undefined)

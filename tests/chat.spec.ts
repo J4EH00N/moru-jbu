@@ -161,6 +161,7 @@ test('같은 부서 번호는 카드 하나로 묶고 범위 대신 실제 번�
 test('모르는 질문에는 대표전화가 나온다', async ({ page }) => {
   await page.goto('/')
   await ask(page, '오늘 점심 뭐 먹지')
+  await expect(page.getByText(/다른 단어로 질문하거나/)).toBeVisible()
   await expect(page.getByText('031-8075-1000')).toBeVisible()
 })
 
@@ -274,7 +275,7 @@ test('후속 질문은 직전 자료를 이어 보고, AI가 쓴 답변에만 �
   const result = page.getByRole('region', { name: '관련 공지' })
   await expect(result).toHaveCount(2)
   await expect(result.last()).toContainText('학생생활관 관생모집')
-  await expect(page.getByText(/모루 AI 요약/)).toHaveCount(0)
+  await expect(page.getByText(/AI가 첫 번째 자료를 요약했어요/)).toHaveCount(0)
   await ask(page, '전화번호는?')
   await expect(page.getByText(/적힌 문의처는.*031-8075-1273/)).toBeVisible()
   await ask(page, '휴학 문의처는?')

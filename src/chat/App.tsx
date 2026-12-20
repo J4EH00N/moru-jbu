@@ -26,7 +26,8 @@ import moruMotion from './assets/moru-orb.webp'
 const MAIN_LINE = (contactList as Contact[]).find(c => c.id === 'main-line')!
 const CHIPS = suggestions((topicData as TopicData).topics)
 
-const failedSummary = `지금 답을 가져오지 못했어요. 대표전화 ${MAIN_LINE.dial}`
+const failedAnswer = '답변을 불러오지 못했어요. 잠시 후 다시 질문해 주세요.'
+const failedSummary = `${failedAnswer} 학교 대표전화 ${MAIN_LINE.dial}`
 
 // 검색과 동시에 시작한 시간만 센다. 이미 기다린 답변에 지연을 더하지 않는다.
 function waitForReadingBeat(ms: number, signal: AbortSignal) {
@@ -242,7 +243,7 @@ function ReplyView({ reply, group }: { reply: ChatReply; group: Group }) {
       {!reply.crisis && !sources.length && topic.state === 'decided' && (
         <p>관련 공지를 찾지 못했어요.{reply.inquiry && <> 전화할 때 이렇게 물어보세요.<br />“{reply.inquiry}”</>}</p>
       )}
-      {reply.answer && <p role="status" className="whitespace-pre-line leading-7">{reply.answer}{reply.generated && <span className="block text-xs text-muted-foreground">모루 AI 요약 · 첫 번째 자료 기준</span>}</p>}
+      {reply.answer && <p role="status" className="whitespace-pre-line leading-7">{reply.answer}{reply.generated && <span className="block text-xs text-muted-foreground">AI가 첫 번째 자료를 요약했어요.</span>}</p>}
       {sources.length > 0 && <Notices items={sources} group={group} />}
       {!!reply.prompts?.length && (
         <section aria-label="추천 질문">
@@ -259,15 +260,15 @@ function ReplyView({ reply, group }: { reply: ChatReply; group: Group }) {
       )}
       {topic.state === 'decided' && !topic.verified && (
         <>
-          <p>{topic.label} 담당 부서는 확인 중이에요. 대표전화로 물어보면 담당 부서로 연결해 줘요.</p>
+          <p>{topic.label} 담당 부서를 찾지 못했어요. 학교 대표전화로 문의해 주세요.</p>
           <ContactCard contact={reply.fallback} />
         </>
       )}
-      {topic.state === 'ambiguous' && (<><p>어느 쪽인가요?</p><Chips items={topic.options} /></>)}
+      {topic.state === 'ambiguous' && (<><p>어떤 내용을 찾으세요?</p><Chips items={topic.options} /></>)}
       {majors.length > 0 && (<><p>전공 사무실 번호예요.</p>{grouped(majors).map(([c, ...more]) => <ContactCard key={c.id} contact={c} more={more} />)}</>)}
       {lost && (
         <>
-          <p>{sources.length ? '담당 부서는 대표전화로 물어보면 연결해 줘요.' : '아직 모르는 질문이에요. 대표전화로 물어보세요.'}</p>
+          <p>{sources.length ? '담당 부서가 궁금하다면 학교 대표전화로 문의해 주세요.' : '관련 공지와 문의처를 찾지 못했어요. 다른 단어로 질문하거나 학교 대표전화로 문의해 주세요.'}</p>
           <ContactCard contact={reply.fallback} />
           {!sources.length && !reply.prompts?.length && <Chips items={CHIPS} />}
         </>
@@ -278,7 +279,7 @@ function ReplyView({ reply, group }: { reply: ChatReply; group: Group }) {
 
 const Failed = () => (
   <>
-    <p>지금 답을 가져오지 못했어요. 대표전화로 물어보세요.</p>
+    <p>{failedAnswer}</p>
     <ContactCard contact={MAIN_LINE} />
   </>
 )
@@ -365,7 +366,7 @@ const Notices = ({ items, group }: { items: Source[]; group: Group }) => (
         {s.excerpt && <p className="line-clamp-3 text-sm text-muted-foreground">{s.excerpt}</p>}
         {s.ask.map(a => (
           <div key={a.text} className="flex items-center justify-between gap-3 rounded-lg bg-muted px-3 py-2">
-            <p className="min-w-0 text-sm"><span className="text-[var(--moru-label)]">공지 속 문의 </span>{a.text}</p>
+            <p className="min-w-0 text-sm"><span className="text-[var(--moru-label)]">공지에 나온 연락처 </span>{a.text}</p>
             <Button variant="outline" size="sm" asChild><a href={`tel:${a.dial}`} aria-label={`${a.text} 전화 걸기`}>전화</a></Button>
           </div>
         ))}
