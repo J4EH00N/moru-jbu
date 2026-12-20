@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ArrowLeft, MessageSquareText, Newspaper, RefreshCw, ThumbsDown, ThumbsUp } from 'lucide-react'
+import { ArrowLeft, ChartNoAxesColumn, MessageSquareText, Newspaper, RefreshCw, ThumbsDown, ThumbsUp } from 'lucide-react'
 import { AccountError, accountMessage, getConnection } from './connection.ts'
 import { isSchoolSession } from './schoolAccount.ts'
 import './operations.css'
@@ -8,10 +8,10 @@ import { Button } from '@/components/ui/button'
 
 const states = {new:'검토 전', reviewing:'검토 중', fixed:'반영 완료', dismissed:'보류'}
 type Report = {
-  profiles:number; saved:number; questions:number; questionsSince?:string; notices:number; success:string|null
+  profiles:number; saved:number; questions:number; questionTopics:{topic:string;count:number}[]; notices:number; success:string|null
   runs:{finished_at:string; complete:boolean; boards:number; updated:number; failures:number}[]
   summary:{up:number;down:number;pending:number}
-  cases:{id:number;topic:string;reason:FeedbackReason;status:keyof typeof states;note:string;
+  cases:{id:number;topic:string;shared_question:string|null;reason:FeedbackReason;status:keyof typeof states;note:string;
     source_title:string|null;decision:string}[]
 }
 const time = (date:string)=>new Date(date).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'})
@@ -91,6 +91,24 @@ export default function OperationsPage() {
   </div>
 }
 
+function QuestionTopics({report}: {report:Report}) {
+  const [expanded,setExpanded] = useState(false)
+  const topics = report.questionTopics
+  return <section className="ops-topics">
+    <div className="ops-row">
+      <h2><ChartNoAxesColumn aria-hidden/>주제별 질문</h2>
+      {topics.length > 3 && <button aria-expanded={expanded} aria-controls="topic-counts"
+        onClick={()=>setExpanded(!expanded)}>{expanded ? '접기' : '전체 '+topics.length+'개 보기'}</button>}
+    </div>
+    {topics.length ? <ol id="topic-counts">
+      {(expanded ? topics : topics.slice(0,3)).map(({topic,count})=><li key={topic}>
+        <div className="ops-row"><span>{topic}</span><strong>{count.toLocaleString('ko-KR')}건</strong></div>
+        <div className="ops-bar" aria-hidden><div style={{width:(100 * count / report.questions)+'%'}}/></div>
+      </li>)}
+    </ol> : <p className="ops-meta">첫 질문에 답하면 주제별 건수가 여기에 표시돼요.</p>}
+  </section>
+}
+
 function Operations({token}:{token:string}) {
   const [report,setReport]=useState<Report>()
   const [past,setPast]=useState(false)
@@ -133,12 +151,10 @@ function Operations({token}:{token:string}) {
       <div><dt>학교 공지와 안내</dt><dd>{report.notices.toLocaleString('ko-KR')}건</dd></div>
       <div><dt>프로필을 저장한 회원</dt><dd>{report.profiles}명</dd></div>
       <div><dt>회원이 저장한 공지</dt><dd>{report.saved}건</dd></div>
-      <div><dt>받은 질문</dt><dd>{report.questions}건
-        {report.questionsSince && Number.isFinite(Date.parse(report.questionsSince)) &&
-          <time dateTime={report.questionsSince}>{time(report.questionsSince)}부터</time>}
-      </dd></div>
+      <div><dt>누적 질문 수</dt><dd>{report.questions.toLocaleString('ko-KR')}건</dd></div>
     </dl>
     {error?.action==='load' && warning}
+    <QuestionTopics report={report}/>
     <div className="ops-columns">
       <section>
         <div className="ops-row">
@@ -172,6 +188,7 @@ function Operations({token}:{token:string}) {
             <ThumbsDown aria-hidden/><span className="sr-only">도움 안 됨</span>{report.summary.down}
           </div>
         </div>
+        <p className="ops-meta">질문 원문은 작성자가 의견과 함께 보낸 경우에만 30일 동안 표시돼요.</p>
         <div className="ops-filter" role="group" aria-label="의견 보기">
           <button disabled={!!busy} aria-pressed={!past} onClick={()=>past && run('list',{},false)}>검토할 의견 {report.summary.pending}건</button>
           <button disabled={!!busy} aria-pressed={past} onClick={()=>!past && run('list',{},true)}>검토 내역</button>
@@ -183,6 +200,10 @@ function Operations({token}:{token:string}) {
             <h3>{item.topic} · {feedbackReasons[item.reason]}</h3>
             <span className="ops-state">{states[item.status]}</span>
           </div>
+          {item.shared_question && <blockquote>
+            <strong>공유한 질문</strong>
+            <p>{item.shared_question}</p>
+          </blockquote>}
           {item.source_title && <p className="ops-meta">{item.source_title}</p>}
           {item.note && <p>{item.note}</p>}
           {item.decision && <p>검토 내용 · {item.decision}</p>}

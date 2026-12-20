@@ -49,7 +49,19 @@
 .ops-meta { margin-top: 8px; font-size: 13px }
 .ops-warning { background: light-dark(#fff0f0, #43232b); color: var(--moru-danger); padding: 12px 14px; border-radius: 10px }
 .moru-admin section .ops-warning { margin-top: 16px }
-.ops-stats time { display: block; font-size: 12px; font-weight: 450; color: var(--moru-detail); letter-spacing: normal }
+.ops-topics button { color: var(--moru-link); padding-inline: 6px; font-size: 14px }
+.ops-topics ol { display: grid; gap: 16px 32px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 245px), 1fr)); margin-top: 18px }
+.ops-topics li { font-size: 14px; font-variant-numeric: tabular-nums }
+.ops-bar { height: 6px; background: var(--moru-line); border-radius: 6px; margin-top: 9px }
+.ops-bar div { height: 100%; border-radius: inherit; background: var(--moru-link) }
+.moru-admin blockquote {
+  margin-top: 12px;
+  padding: 12px 16px;
+  background: var(--moru-tint);
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+}
+.moru-admin blockquote strong { font-size: 13px; color: var(--moru-link) }
 .ops-ok { color: light-dark(#10734e, #79debd) }
 .ops-bad { color: var(--moru-danger) }
 .moru-admin table { width: 100%; margin-top: 20px; font-size: 13px }

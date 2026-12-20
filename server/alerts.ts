@@ -39,8 +39,6 @@ export function createAlerts(env: Record<string,string>, file: string, read: () 
     return syncing
   }
   let collecting = false
-  const questionsSince = new Date().toISOString()
-  let questions = 0
   async function refresh(scheduled = false) {
     if (collecting) return
     collecting = true
@@ -94,7 +92,7 @@ export function createAlerts(env: Record<string,string>, file: string, read: () 
     if (admin && !await store.hasProfile(user.id)) {
       return reply({code:'profile_required'},403)
     }
-    const report = async (past=false) => reply({...await store.operations(past), questions, questionsSince, notices:read().docs.length})
+    const report = async (past=false) => reply({...await store.operations(past), notices:read().docs.length})
     if (admin && req.method === 'GET') return report()
     if (deleting) {
       if (req.headers['x-moru-confirm'] !== 'delete-account' ||
@@ -141,5 +139,5 @@ export function createAlerts(env: Record<string,string>, file: string, read: () 
     if (!await store.claimRefresh(ticket)) return null
     return refresh(true)
   }
-  return { countQuestion(){ questions++ }, scheduledRefresh, handle, remember, feedback: store.feedback, close() { clearInterval(timer); void store.close() } }
+  return { countQuestion:store.countQuestion, scheduledRefresh, handle, remember, feedback: store.feedback, close() { clearInterval(timer); void store.close() } }
 }

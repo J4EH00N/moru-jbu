@@ -7,5 +7,5 @@ export const feedbackReasons = {
 } as const
 
 export type FeedbackReason = keyof typeof feedbackReasons
-export type Vote = { rating: 'up' } | { rating: 'down'; reason: FeedbackReason; note: string }
+export type Vote = { rating: 'up' } | { rating: 'down'; reason: FeedbackReason; note: string; sharedQuestion?: string }
 export const feedbackNoteLimit = 200

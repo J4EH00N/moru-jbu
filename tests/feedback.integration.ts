@@ -27,6 +27,18 @@ test('로컬 DB에서 평가 변경, 반복 건수, 검토와 처리, 취소를 
       public_access:false, direct_access:false,
     })
     const initial = await feedbackReport(db, false)
+    const sharedId = randomUUID()
+    const sharedQuestion = '언제 신청하나요?'
+    const getShared = async () => (await feedbackReport(db,false)).cases.find(row=>row.source_url===answer.url)?.shared_question
+    await saveFeedback(db,sharedId,answer,{...down,sharedQuestion})
+    assert.equal(await getShared(),sharedQuestion)
+    await saveFeedback(db,sharedId,answer,down)
+    assert.equal(await getShared(),null)
+    await saveFeedback(db,sharedId,answer,{...down,sharedQuestion})
+    await db.query("update moru.answer_feedback set created_at=now()-interval '31 days' where answer_id=$1",[sharedId])
+    assert.equal(await getShared(),null)
+    await saveFeedback(db,sharedId,answer,null)
+    assert.equal(await getShared(),undefined)
     await saveFeedback(db,id,answer,{rating:'up'})
     assert.equal((await feedbackReport(db,false)).summary.up, initial.summary.up + 1)
     await saveFeedback(db,id,answer,down)

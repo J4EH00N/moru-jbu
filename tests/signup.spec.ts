@@ -176,8 +176,10 @@ test('운영 관리 페이지에서 갱신 실패를 확인하고 피드백을 �
     const now=new Date().toISOString()
     const closed=status==='fixed' || status==='dismissed'
     const item={id:1,status,topic:'기숙사',reason:'schedule',note:'날짜 확인',decision,
+      shared_question:'기숙사 신청 마감은 언제인가요?',
       source_title:'2027학년도 1학기 고양창의캠퍼스 학생생활관 관생모집 안내'}
-    return route.fulfill({json:{profiles:1,questions:5,questionsSince:"2026-12-20T00:00:00Z",notices:626,saved:3,success:complete?now:null,
+    return route.fulfill({json:{profiles:1,questions:5,questionTopics:[
+      {topic:'기숙사',count:2},{topic:'통학버스',count:1},{topic:'장학금',count:1},{topic:'기타',count:1}],notices:626,saved:3,success:complete?now:null,
       runs:[{finished_at:now,complete,updated:0,boards:4,failures:complete?0:1}],
       summary:{pending:closed?0:1,up:2,down:1},cases:closed===!!input?.past?[item]:[]}})
   })
@@ -194,7 +196,12 @@ test('운영 관리 페이지에서 갱신 실패를 확인하고 피드백을 �
   await expect(page.getByRole('alert')).toContainText('공지를 모두 불러오지 못했어요.')
   await expect(page.getByRole('row',{name:/미완료 4개 0건 1건/})).toBeVisible()
   await expect(page.getByText('학교 공지와 안내')).toBeVisible()
-  await expect(page.getByText(/오전 9:00부터/)).toBeVisible()
+  await expect(page.getByText('누적 질문 수').locator('..')).toContainText('5건')
+  await expect(page.getByRole('listitem').first()).toContainText('기숙사2건')
+  await expect(page.getByRole('listitem')).toHaveCount(3)
+  await button('전체 4개 보기').click()
+  await expect(page.getByRole('listitem')).toHaveCount(4)
+  await expect(page.getByText('기숙사 신청 마감은 언제인가요?')).toBeVisible()
   await page.reload()
   await expect(page.getByRole('alert')).toContainText('잠시 후 다시 확인해 주세요.')
   await button('새 공지 확인').click()
@@ -229,7 +236,7 @@ test('관리 화면에서 오류 코드가 노출되지 않고 비어 있는 기
     if (++attempt===1) return route.fulfill({status:500,json:{error:'Internal Server Error 500'}})
     if (attempt===2) return route.fulfill({status:200,contentType:'application/json',body:'not-json'})
     if (route.request().method()==='POST') return route.fulfill({status:409,json:{error:'job_in_progress'}})
-    return route.fulfill({json:{profiles:1,notices:0,saved:0,questions:0,questionsSince:new Date().toISOString(),
+    return route.fulfill({json:{profiles:1,notices:0,saved:0,questions:0,questionTopics:[],
       success:null,runs:[],cases:[],summary:{up:0,down:0,pending:0}}})
   })
   await submitLogin(page)

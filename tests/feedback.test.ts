@@ -14,7 +14,7 @@ function post(data: object, origin = 'http://x') {
 test('발급한 답변만 평가할 수 있고 기록 저장과 무관하게 공개된 맥락만 전달한다', async () => {
   const saved: unknown[] = []
   const feedback = createFeedback(async (id, context, vote) => { saved.push({id,context,vote}) })
-  const chat = createChatRoute(() => fixture, null, undefined, undefined, feedback.offer)
+  const chat = createChatRoute(() => fixture, null, undefined, {feedback})
   let status = 0, body = ''
   const res = {
     writeHead: (s: number) => { status = s; return res },
@@ -47,4 +47,31 @@ test('발급한 답변만 평가할 수 있고 기록 저장과 무관하게 공
   await feedback.handle(post({id,rating:'up'},'http://other'),res as never)
   assert.equal(status,403)
   assert.equal(saved.length,3)
+})
+
+test('정상 답변만 주제로 집계하고 해당 질문을 직접 공유한 경우에만 의견에 포함한다', async () => {
+  const topics:string[] = []
+  const votes:unknown[] = []
+  const feedback = createFeedback(async (_, __, vote) => { votes.push(vote) })
+  const chat = createChatRoute(() => fixture, null, undefined, {
+    feedback, countQuestion: async topic => { topics.push(topic) },
+  })
+  let status = 0, body = ''
+  const res = {writeHead:(s:number)=>{status=s;return res},end:(text:string)=>{body=text}}
+  await chat(post({question:' '}),res as never)
+  assert.equal(status,400)
+  const question = '기숙사 신청 언제야?'
+  await chat(post({question}),res as never)
+  const {feedbackId:id} = JSON.parse(body)
+  const vote = {rating:'down',reason:'schedule',note:''}
+  await feedback.handle(post({id,...vote,question}),res as never)
+  await feedback.handle(post({id,...vote,shareQuestion:true,question:'다른 질문'}),res as never)
+  assert.equal(status,400)
+  await feedback.handle(post({id,...vote,shareQuestion:true,question}),res as never)
+  assert.equal(status,204)
+  await feedback.handle(post({id,...vote,shareQuestion:false,question}),res as never)
+  assert.deepEqual(votes,[vote,{...vote,sharedQuestion:question},vote])
+  await chat(post({question:'죽고 싶어'}),res as never)
+  assert.equal(JSON.parse(body).feedbackId,undefined)
+  assert.deepEqual(topics,['기숙사','기타'])
 })

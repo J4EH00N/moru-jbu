@@ -1,4 +1,5 @@
 // POST /api/chat. 회원이 저장에 동의한 경우에만 일반 질문과 답변을 기록한다.
+import { questionTopic } from './feedback.ts'
 import { summary } from '../src/chat/summary.ts'
 import { MAX_QUESTION_LENGTH, questionLength, questionLimitMessage } from '../src/chat/search/question.ts'
 import { corpusReader } from './corpus.ts'
@@ -164,9 +165,13 @@ export function createChat(corpus: Corpus, embed?: Embed, model?: LocalModel) {
   }
 }
 
-type Remember = (req: IncomingMessage, question: string, answer: string) => Promise<boolean>
+type ChatServices = {
+  remember?: (req: IncomingMessage, question: string, answer: string) => Promise<boolean>
+  feedback?: {offer: (reply: ChatReply, question: string) => string | undefined}
+  countQuestion?: (topic: string) => Promise<void>
+}
 export function createChatRoute(corpusPath: string | (() => Corpus), embed: Embed | null = modelEmbed, model?: LocalModel,
-  remember?: Remember, offerFeedback?: (reply: ChatReply) => string | undefined) {
+  {remember, feedback, countQuestion}: ChatServices = {}) {
   const read = typeof corpusPath === 'string' ? corpusReader(corpusPath) : corpusPath
   let indexed: Corpus | undefined
   let chat: ReturnType<typeof createChat> | undefined
@@ -211,12 +216,17 @@ export function createChatRoute(corpusPath: string | (() => Corpus), embed: Embe
     const controller = new AbortController()
     res.once?.('close', () => controller.abort())
     const result = await chat(question, previous, controller.signal, group, cohort, campus)
-    if (!res.destroyed && !result.crisis && offerFeedback) result.feedbackId = offerFeedback(result)
+    if (!res.destroyed && !result.crisis && feedback) result.feedbackId = feedback.offer(result, question)
     if (!res.destroyed && !result.crisis && req.headers.authorization && remember) {
       // History is optional. A failed write must not hide the answer.
       const stored = await remember(req, question, summary(result)).catch(() => false)
-      if (!stored) return reply({ ...result, historyFailed: true })
+      if (!stored) result.historyFailed = true
     }
-    if (!res.destroyed) reply(result)
+    if (res.destroyed) return
+    reply(result)
+    // Send the answer first. Statistics must not delay it or trigger a second response.
+    if (countQuestion) await countQuestion(questionTopic(result)).catch(() => {
+      console.warn('누적 질문 수를 저장하지 못했습니다.')
+    })
   }
 }

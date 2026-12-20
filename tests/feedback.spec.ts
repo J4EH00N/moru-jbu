@@ -52,6 +52,38 @@ test('비회원도 답변별로 평가를 바꾸거나 취소할 수 있다', as
   ])
 })
 
+test('학생이 선택한 한 질문만 공유하고 체크를 풀면 다시 전송하지 않는다', async ({page}) => {
+  const sent:unknown[] = []
+  await page.route('**/api/feedback',route=>{
+    sent.push(route.request().postDataJSON())
+    return route.fulfill({status:204})
+  })
+  await page.goto('/')
+  const question='기숙사 신청 언제야?'
+  await ask(page,question)
+  await ask(page,'휴학')
+  const down=button(page,'도움이 안 됐어요').first()
+  await down.click()
+  await page.getByText('기타',{exact:true}).click()
+  const share=page.getByRole('checkbox',{name:'이 질문도 운영자에게 보내기 (선택)'})
+  await expect(share).not.toBeChecked()
+  await share.focus()
+  await page.keyboard.press('Space')
+  await expect(page.getByRole('blockquote')).toHaveText(question)
+  expect(sent).toHaveLength(0)
+  await button(page,'의견 보내기').click()
+  await expect(down).toHaveAttribute('aria-pressed','true')
+  await down.click()
+  await expect(share).toBeChecked()
+  await share.uncheck()
+  await button(page,'수정하기').click()
+  await expect(down).toHaveAttribute('aria-expanded','false')
+  expect(sent).toEqual([
+    {id:'reply-1',rating:'down',reason:'other',note:'',shareQuestion:true,question},
+    {id:'reply-1',rating:'down',reason:'other',note:''},
+  ])
+})
+
 test('전송에 실패해도 의견과 질문 초안을 유지하고 재시도한다', async ({page}) => {
   let attempts = 0
   await page.route('**/api/feedback', route => route.fulfill({status:++attempts === 1 ? 503 : 204}))

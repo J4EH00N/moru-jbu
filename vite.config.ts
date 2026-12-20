@@ -15,7 +15,7 @@ function attachChatApi(server: ViteDevServer | PreviewServer) {
   const file = resolve(server.config.root, env.CHAT_CORPUS || 'server/chat/corpus.json')
   const read = corpusReader(file)
   const alerts = createAlerts(env, file, read)
-  const chat = createChatRoute(read, offline ? null : undefined, model, alerts?.remember, alerts?.feedback.offer)
+  const chat = createChatRoute(read, offline ? null : undefined, model, alerts)
   server.httpServer?.once('close', () => alerts?.close())
   server.middlewares.use('/api/feedback', (req, res) => {
     if (!alerts) return res.writeHead(503).end()
@@ -26,9 +26,7 @@ function attachChatApi(server: ViteDevServer | PreviewServer) {
     alerts.handle(req, res).catch(() => res.writeHead(503).end())
   })
   server.middlewares.use('/api/chat',(req,res)=>{
-    chat(req,res).then(()=>{
-      if (res.statusCode === 200 && res.writableEnded) alerts?.countQuestion()
-    }).catch(()=>res.writeHead(500).end())
+    chat(req,res).catch(()=>{ if (!res.headersSent) res.writeHead(500).end() })
   })
 }
 

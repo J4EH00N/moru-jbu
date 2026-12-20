@@ -72,7 +72,7 @@ const adapterFor = (campus: Campus, group: Group, cohort: number | null, history
       const remaining = (reply.sources.length ? 400 : 320) - elapsed
       if (remaining > 0) await waitForReadingBeat(remaining, abortSignal)
     }
-    return { content: [{ type: 'text', text: reply ? summary(reply) : failedSummary }], metadata: { custom: { reply, animate, group: questionGroup(question) } } }
+    return { content: [{ type: 'text', text: reply ? summary(reply) : failedSummary }], metadata: { custom: { reply, animate, question, group: questionGroup(question) } } }
   },
 })
 
@@ -204,7 +204,7 @@ function BotMessage({ custom, running }: { custom: Record<string, unknown>; runn
           </p>
         ) : reply ? <ReplyView reply={reply} group={custom.group as Group} /> : <Failed />}
         {reply?.historyFailed && <p className="text-xs text-muted-foreground">이 답변은 대화 기록에 저장하지 못했어요.</p>}
-        {!running && <AnswerActions reply={reply} />}
+        {!running && <AnswerActions reply={reply} question={typeof custom.question === 'string' ? custom.question : ''} />}
       </div>
     </MessagePrimitive.Root>
   )
@@ -214,13 +214,13 @@ const answerTime = new Intl.DateTimeFormat('ko-KR', {
   timeZone: 'Asia/Seoul', hour: 'numeric', minute: '2-digit', hour12: true,
 })
 
-function AnswerActions({reply}: {reply?: ChatReply | null}) {
+function AnswerActions({reply,question}: {reply?: ChatReply | null; question:string}) {
   const createdAt = useAuiState(s => s.message.createdAt)
   const feedbackId = reply?.crisis ? undefined : reply?.feedbackId
   return (
     <ActionBarPrimitive.Root className="-ml-2 flex flex-wrap items-center gap-1.5 text-muted-foreground">
       <CopyButton answer value={reply ? summary(reply) : failedSummary} />
-      {feedbackId && <AnswerFeedback key={feedbackId} id={feedbackId} />}
+      {feedbackId && <AnswerFeedback key={feedbackId} id={feedbackId} question={question} />}
       <time dateTime={createdAt.toISOString()} className="text-[13px] leading-none tabular-nums">
         {answerTime.format(createdAt)}
       </time>

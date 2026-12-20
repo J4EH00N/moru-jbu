@@ -196,12 +196,20 @@ export function createAlertStore(connectionString: string) {
       from moru.refresh_log order by finished_at desc limit 1`)
     return !rows[0]?.ok
   }
+  async function countQuestion(topic:string) {
+    await db.query(`insert into moru.question_totals as q(topic) values ($1)
+      on conflict (topic) do update set total=q.total+1`, [topic])
+  }
   async function operations(history:boolean) {
     const {rows:[stats]} = await db.query(`select (select count(*)::int from moru.profiles) as profiles,
       (select count(*)::int from moru.subscriptions) as saved,
       (select max(finished_at) from moru.refresh_log where complete) as success`)
     const {rows:runs} = await db.query('select * from moru.refresh_log order by finished_at desc limit 5')
-    return {...stats,runs,...await feedbackReport(db,history)}
+    const {rows} = await db.query<{topic:string;total:string}>(
+      'select topic,total from moru.question_totals order by total desc,topic')
+    const questionTopics = rows.map(({topic,total}) => ({topic,count:Number(total)}))
+    const questions = questionTopics.reduce((sum,row)=>sum+row.count,0)
+    return {...stats,runs,questions,questionTopics,...await feedbackReport(db,history)}
   }
   async function review(id:number,status: 'reviewing'|'fixed'|'dismissed',note:string) {
     try { await reviewFeedback(db,id,status,note) }
@@ -210,5 +218,5 @@ export function createAlertStore(connectionString: string) {
       throw error
     }
   }
-  return { hasProfile,refreshWarning,logRefresh,operations,review,deleteAccount, claimRefresh, sync, remind, dashboard, change, tracked, hasPreferences, remember, history, feedback, close: () => db.end() }
+  return { countQuestion,hasProfile,refreshWarning,logRefresh,operations,review,deleteAccount, claimRefresh, sync, remind, dashboard, change, tracked, hasPreferences, remember, history, feedback, close: () => db.end() }
 }

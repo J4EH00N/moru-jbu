@@ -16,7 +16,7 @@ const env = Object.fromEntries(Object.entries(process.env).filter(
   (pair): pair is [string, string] => pair[0].startsWith('MORU_') && !!pair[1]
 ))
 const alerts = createAlerts({ ...env, CHAT_OFFLINE: '1' }, file, read)
-const chat = createChatRoute(read, null, undefined, alerts?.remember, alerts?.feedback.offer)
+const chat = createChatRoute(read, null, undefined, alerts)
 const types: Record<string, string> = {
   '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html; charset=utf-8',
   '.png': 'image/png', '.webp': 'image/webp', '.svg': 'image/svg+xml',
@@ -52,10 +52,7 @@ const server = createServer({ requestTimeout: 15000, headersTimeout: 10000 }, as
         res.writeHead(report?.complete ? 200 : 503, {'Content-Type':'application/json','Cache-Control':'no-store'})
         return res.end(JSON.stringify(report ?? {complete:false}))
       }
-      if (api[1] === 'chat') {
-        await chat(req, res)
-        if (res.statusCode === 200 && res.writableEnded) alerts?.countQuestion()
-      }
+      if (api[1] === 'chat') await chat(req, res)
       else if (!alerts) res.writeHead(503).end()
       else if (api[1] === 'alerts') await alerts.handle(req, res)
       else await alerts.feedback.handle(req, res)

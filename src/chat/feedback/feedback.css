@@ -41,6 +41,20 @@
 }
 .moru-feedback p { margin-top: 8px; font-size: 12px; color: var(--moru-detail) }
 .moru-feedback [role=alert], .moru-vote-error { font-size: 13px; color: var(--moru-danger) }
+.moru-share { display: flex; align-items: center; gap: 8px; margin-top: 4px }
+.moru-share input { accent-color: var(--moru-link); cursor: pointer; width: 1.15em; height: 1.15em; flex: none }
+.moru-share input:focus-visible { outline: 2px solid var(--moru-focus); outline-offset: 2px }
+.moru-share label { display: flex; align-items: center; min-height: 48px; cursor: pointer; font-weight: 550 }
+.moru-share + p { margin-top: 0 }
+.moru-feedback blockquote {
+  padding: 10px 12px;
+  max-height: 9rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  border-radius: 10px;
+  background: var(--background);
+}
 .moru-feedback-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 6px; margin-top: 12px }
 .moru-feedback-actions button { cursor: pointer }
 .moru-feedback-actions button:nth-last-child(3) { margin-right: auto }

@@ -64,10 +64,10 @@ test('추천은 학년도와 학년을 구별하고, 명시된 캠퍼스와 대�
 
 test('비회원과 위기 상담은 기록하지 않고 저장에 실패해도 답변을 유지한다', async () => {
   const recorded: string[] = []
-  const handler = createChatRoute(()=>({builtAt:'',docs:[]}), null, undefined, async (_,question)=>{
+  const handler = createChatRoute(()=>({builtAt:'',docs:[]}), null, undefined, {remember: async (_,question)=>{
     recorded.push(question)
     throw new Error('test DB offline')
-  })
+  }})
   async function ask(question: string, signedIn: boolean) {
     const req = Object.assign(Readable.from([JSON.stringify({question})]),{method:'POST',url:'/',
       headers:{host:'x',origin:'http://x','content-type':'application/json',authorization:signedIn?'Bearer fixture':undefined}})

@@ -3,7 +3,7 @@ import type { FeedbackReason } from '../src/chat/feedback/feedback.ts'
 
 export const states = {new:'접수', reviewing:'검토 중', fixed:'반영 완료', dismissed:'보류'} as const
 type Review = {
-  id: number; status: keyof typeof states; reason: FeedbackReason; note: string
+  id: number; shared_question: string | null; status: keyof typeof states; reason: FeedbackReason; note: string
   topic: string; generated: boolean; source_title: string | null; source_url: string | null
   updated_at: Date; decision: string; repeated: number
 }
@@ -15,7 +15,9 @@ export async function feedbackReport(db: Pool, history: boolean) {
            count(*) filter (where rating='down' and status in ('new','reviewing'))::int as pending
       from moru.answer_feedback`)
   const cases = await db.query<Review>(`
-    select id, status, reason, note, topic, generated, source_title, source_url, updated_at, decision,
+    select id, status, reason, note, topic,
+           case when created_at > now()-interval '30 days' then shared_question end as shared_question,
+           generated, source_title, source_url, updated_at, decision,
            count(*) over (partition by topic,source_url,reason)::int as repeated
       from moru.answer_feedback
      where rating='down' and (status in ('fixed','dismissed'))=$1
