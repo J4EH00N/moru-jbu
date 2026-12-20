@@ -17,7 +17,7 @@ import '../mobile.css'
 
 type Target = Pick<Source, 'url' | 'title'> & { group: Group }
 type Connection = { client: SupabaseClient; google: boolean }
-type Panel = 'login' | 'profile' | 'inbox'
+type Panel = 'withdraw' | 'login' | 'profile' | 'inbox'
 const empty: Dashboard = { subscriptions: [], alerts: [], recommendations: [] }
 const Center = createContext<{
   data: Dashboard
@@ -263,7 +263,7 @@ export function AlertCenter({ children }: {children: ReactNode}) {
   }, [token])
 
   const { user, subscriptions, alerts, recommendations } = data
-  const profile = user && (!user.configured || panel === 'profile')
+  const profile = user && panel !== 'withdraw' && (!user.configured || panel === 'profile')
   useEffect(()=>{
     if (!user || prompted.current) return
     prompted.current = true
@@ -319,9 +319,28 @@ export function AlertCenter({ children }: {children: ReactNode}) {
     dialog.current?.close()
   })
 
-  const mobileInbox = sheet.mobile && user && !profile && !target
+  const withdraw = () => run(async () => {
+    const result = await fetch('/api/alerts/account', {
+      method:'DELETE', headers:{Authorization:'Bearer ' + token, 'X-Moru-Confirm':'delete-account'},
+      signal:AbortSignal.timeout(15000),
+    })
+    if (result.status === 409 || result.status === 401)
+      throw Error('로그인 상태를 확인할 수 없어요. 다시 로그인해 주세요.')
+    if (!result.ok || (await result.json()).deleted !== true) throw Error('탈퇴하지 못했어요. 잠시 후 다시 시도해 주세요.')
+    sessionStorage.removeItem(pendingKey)
+    const {error} = await service!.client.auth.signOut({scope:'local'})
+    if (error) {
+      setToken('')
+      setData(empty)
+      setThread(n=>n+1)
+    }
+    setPanel('login')
+    setTip(error ? '탈퇴가 완료됐어요. 새로고침해 로그인 상태를 확인해 주세요.' : '회원 탈퇴가 완료됐어요.')
+  })
+
+  const mobileInbox = sheet.mobile && user && panel !== 'withdraw' && !profile && !target
   const title = !token ? '모루 시작하기' :
-    profile ? (user.configured ? '내 프로필' : '내 학교 정보') : target ? '공지 알림 설정' : '내 알림'
+    panel === 'withdraw' ? '회원 탈퇴' : profile ? (user.configured ? '내 프로필' : '내 학교 정보') : target ? '공지 알림 설정' : '내 알림'
   return <Center.Provider value={service || connectionFailed
     ? {data,open,token,thread,reconnect:connectionFailed ? reconnect : undefined} : null}>
     {children}
@@ -363,7 +382,15 @@ export function AlertCenter({ children }: {children: ReactNode}) {
         </> : !user ? <div className="moru-row">
           {!loadError && <span role="status" className="moru-skeleton"><span className="sr-only">알림을 불러오고 있어요.</span></span>}
           <button onClick={signOut}>로그아웃</button>
-        </div> : profile ? <SchoolProfile user={user} busy={busy} error={error} signOut={signOut} save={values =>
+        </div> : panel === 'withdraw' ? <div className="moru-form">
+          <strong>{user.name}</strong>
+          <p>모루 프로필, 대화 기록, 저장한 공지와 알림이 모두 삭제돼요. 다시 가입해도 복구할 수 없어요.</p>
+          <p className="moru-muted">학교 Google 계정과 익명으로 보낸 답변 피드백은 그대로 남아요.</p>
+          <Button type="button" variant="outline" disabled={busy} onClick={()=>open(undefined,'profile')}>취소</Button>
+          <Button type="button" className="moru-logout" disabled={busy} onClick={withdraw}>
+            {busy ? '탈퇴 처리 중…' : '모루 계정 영구 삭제'}
+          </Button>
+        </div> : profile ? <SchoolProfile withdraw={()=>open(undefined,'withdraw')} user={user} busy={busy} error={error} signOut={signOut} save={values =>
           update({action:'profile',...values}, () => {
             setPanel('inbox')
             if (user.configured) dialog.current?.close()

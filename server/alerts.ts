@@ -78,9 +78,18 @@ export function createAlerts(env: Record<string,string>, file: string, read: () 
     }
     if (req.method === 'GET' && req.url === '/config') return reply({ url, key, ...await socialProviders() })
     const history = req.method === 'GET' && req.url === '/history'
-    if (!history && (req.url !== '/' || !['GET','POST'].includes(req.method ?? ''))) return reply({}, 404)
+    const deleting = req.method === 'DELETE' && req.url === '/account'
+    if (!deleting && !history && (req.url !== '/' || !['GET','POST'].includes(req.method ?? ''))) return reply({}, 404)
     const user = await currentUser(req)
     if (!user) return reply({}, 401)
+    if (deleting) {
+      if (req.headers['x-moru-confirm'] !== 'delete-account' ||
+          !['http://' + req.headers.host,'https://' + req.headers.host].includes(req.headers.origin ?? '')) return reply({}, 403)
+      // currentUser verified this token with Supabase. Never accept an ID from the request body.
+      const {session_id} = JSON.parse(Buffer.from(req.headers.authorization!.split('.')[1], 'base64url').toString())
+      if (!session_id || !await store.deleteAccount(user.id, session_id)) return reply({}, 409)
+      return reply({deleted:true})
+    }
     if (history) return reply(await store.history(user.id))
     await sync()
     if (req.method === 'POST') {

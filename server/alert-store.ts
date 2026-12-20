@@ -166,5 +166,9 @@ export function createAlertStore(connectionString: string) {
       student_group <> '' or cohort is not null or campus <> '' or cardinality(interests)>0) as enabled`)).rows[0].enabled
   }
   const feedback = createFeedback((id, answer, vote) => saveFeedback(db, id, answer, vote))
-  return { claimRefresh, sync, remind, dashboard, change, tracked, hasPreferences, remember, history, feedback, close: () => db.end() }
+  async function deleteAccount(owner: string, session: string) {
+    const result = await db.query('select moru.delete_account($1, $2) as deleted', [owner, session])
+    return result.rows[0].deleted === true
+  }
+  return { deleteAccount, claimRefresh, sync, remind, dashboard, change, tracked, hasPreferences, remember, history, feedback, close: () => db.end() }
 }

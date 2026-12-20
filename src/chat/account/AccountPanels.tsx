@@ -17,9 +17,10 @@ type SchoolProps = {
   error: string
   save: (values: Profile) => void
   signOut: () => void
+  withdraw: () => void
 }
 
-export function SchoolProfile({user,busy,error,save,signOut}: SchoolProps) {
+export function SchoolProfile({user,busy,error,save,signOut,withdraw}: SchoolProps) {
   const notice = useRef<HTMLParagraphElement>(null)
   useEffect(() => {
     if (!error) return
@@ -71,5 +72,6 @@ export function SchoolProfile({user,busy,error,save,signOut}: SchoolProps) {
     {error && <p ref={notice} tabIndex={-1} className="moru-error" role="alert">{error}</p>}
     <Button type="submit" disabled={busy}>{user.configured ? '변경 사항 저장' : '저장하고 계속'}</Button>
     <Button className="moru-logout" type="button" disabled={busy} onClick={signOut}>로그아웃</Button>
+    <button type="button" className="moru-guest" disabled={busy} onClick={withdraw}>회원 탈퇴</button>
   </form>
 }

@@ -78,3 +78,29 @@ test('로그인 없이 이용하면 작성 중인 질문을 유지하고 인증 
   await expect(composer).toHaveValue('장학금 신청 기간')
   expect(requests).toEqual([])
 })
+
+test('회원 탈퇴를 취소하면 요청하지 않고, 삭제를 확정하면 로그아웃한다',async({page})=>{
+  await mockGoogle(page,{id:'student'})
+  const user={...emptyProfile,campus:'고양창의캠퍼스',configured:true,name:'student@jmail.ac.kr'}
+  await page.route('**/api/alerts',route=>route.fulfill({json:{user,alerts:[],subscriptions:[],recommendations:[]}}))
+  let calls=0
+  await page.route('**/api/alerts/account',route=>{
+    expect(route.request().method()).toBe('DELETE')
+    expect(route.request().headers()['x-moru-confirm']).toBe('delete-account')
+    expect(route.request().postData()).toBeNull()
+    return ++calls===1 ? route.fulfill({status:409,json:{}}) : route.fulfill({json:{deleted:true}})
+  })
+  await submitLogin(page)
+  const button=(name:string)=>page.getByRole('button',{name,exact:true})
+  await button('내 프로필').click()
+  await button('회원 탈퇴').click()
+  await button('취소').click()
+  expect(calls).toBe(0)
+  await button('회원 탈퇴').click()
+  await button('모루 계정 영구 삭제').click()
+  await expect(page.getByRole('alert')).toContainText('로그인 상태를 확인할 수 없어요.')
+  await button('모루 계정 영구 삭제').click()
+  await expect(page.getByText('회원 탈퇴가 완료됐어요.')).toBeVisible()
+  await expect(button('내 프로필')).toHaveCount(0)
+  expect(calls).toBe(2)
+})
