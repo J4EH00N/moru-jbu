@@ -33,7 +33,7 @@ test('외부 계정은 프로필을 요청하지 않고 다시 로그인을 안�
   expect(requests).toBe(0)
 })
 
-test('학교 Google 첫 로그인 후 학번과 전공을 선택하고 내 프로필에서 확인한다',async ({page})=>{
+test('학교 Google 첫 로그인 후 학번과 전공을 선택하고 내 프로필에서 확인한다',async ({page,isMobile})=>{
   await mockGoogle(page,{id:'new-student'})
   let user = {...emptyProfile,configured:false,name:'student@jmail.ac.kr'}
   await page.route('**/api/alerts',route=>{
@@ -46,11 +46,33 @@ test('학교 Google 첫 로그인 후 학번과 전공을 선택하고 내 프�
   const campus = dialog.locator('[name=campus]')
   await dialog.getByRole('button',{name:'저장하고 계속'}).click()
   const consent = dialog.getByRole('checkbox',{name:/개인정보 수집/})
-  await expect(consent).toBeFocused()
-  await consent.check()
-  await dialog.getByRole('button',{name:'저장하고 계속'}).click()
   await expect(campus).toBeFocused()
   await campus.selectOption('충청국제캠퍼스')
+  await dialog.getByRole('button',{name:'저장하고 계속'}).click()
+  await expect(consent).toBeFocused()
+  await dialog.getByRole('button',{name:'내용 보기'}).click()
+  await expect(dialog.getByRole('link',{name:/문의/})).toBeVisible()
+  await expect(consent).not.toBeChecked()
+  await expect(dialog).toHaveCSS('scrollbar-width','none')
+  const box = (await dialog.boundingBox())!
+  const x = box.x + box.width/2, y = box.y + box.height*0.72
+  const top = () => dialog.evaluate(el=>el.scrollTop)
+  const before = await top()
+  if (isMobile) {
+    const client = await page.context().newCDPSession(page)
+    await client.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]})
+    await client.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x,y:y-180}]})
+    await client.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})
+    await client.detach()
+  } else {
+    await page.mouse.move(x,y)
+    await page.mouse.wheel(0,150)
+  }
+  await expect.poll(top).toBeGreaterThan(before)
+  await page.keyboard.press('End')
+  await expect(dialog.getByRole('button',{name:'회원 탈퇴'})).toBeInViewport()
+  await dialog.getByRole('button',{name:'접기',exact:true}).click()
+  await consent.check()
   await dialog.locator('[name=cohort]').selectOption('2024')
   await dialog.locator('[name=major]').fill('정보보호학전공')
   await dialog.getByRole('button',{name:'저장하고 계속'}).click()
@@ -59,6 +81,8 @@ test('학교 Google 첫 로그인 후 학번과 전공을 선택하고 내 프�
   await page.getByRole('button',{name:'내 프로필'}).click()
   // 이전 패널에서 뒤늦게 도착한 close 이벤트가 새 화면을 덮으면 안 된다.
   await dialog.dispatchEvent('close')
+  await expect(consent).toHaveCount(0)
+  await expect(dialog.getByRole('button',{name:'개인정보 처리방침'})).toBeVisible()
   await expect(campus).toHaveValue('충청국제캠퍼스')
   await expect(dialog.locator('[name=cohort]')).toHaveValue('2024')
   await expect(dialog.locator('[name=major]')).toHaveValue('정보보호학전공')

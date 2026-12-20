@@ -13,6 +13,8 @@
   font-size: 14px; color: var(--popover-foreground); line-height: 1.55;
   word-break: keep-all; overflow-wrap: anywhere; overscroll-behavior: contain;
 }
+.moru-panel, .moru-panel :is(.moru-inbox-page, .moru-feed) { scrollbar-width: none }
+.moru-panel::-webkit-scrollbar, .moru-panel :is(.moru-inbox-page, .moru-feed)::-webkit-scrollbar { display: none }
 .moru-panel::backdrop { background: light-dark(#08163347, #0009); backdrop-filter: blur(3px) }
 .moru-panel-content,.moru-form, .moru-form label, .moru-item { display: flex; flex-direction: column; gap: 15px }
 .moru-panel-content { padding: 24px }
@@ -152,7 +154,12 @@
 .moru-panel .moru-google { height: 44px; border-radius: 11px; gap: 10px; font-size: 14px; box-shadow: none }
 .moru-google svg { width: 18px; height: 18px }
 .moru-privacy { color:var(--moru-detail); font-size:13px; line-height:1.65; word-break:keep-all; overflow-wrap:anywhere }
-.moru-privacy summary { cursor:pointer; color:var(--moru-link); padding-block:5px }
+.moru-privacy-row { display:flex; justify-content:space-between; align-items:center; gap:8px }
+.moru-privacy-row .moru-choice { cursor:pointer; color:var(--popover-foreground) }
+.moru-privacy-row input, .moru-privacy-row button { flex-shrink:0 }
+.moru-privacy-row button { min-height:36px }
+.moru-profile .moru-privacy-row button:only-child { margin-inline:auto }
+.moru-privacy-row + div { padding:10px 12px; background:var(--moru-tint); border-radius:12px }
 .moru-privacy p { margin-bottom:8px }
 .moru-privacy a { text-decoration:underline }
 .moru-guest { min-height: 44px; margin-top: -9px; border-radius: 11px; color: var(--moru-detail); font-weight: 500 }

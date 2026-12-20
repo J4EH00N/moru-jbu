@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { Check } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { policyVersion, campuses, grades, groups, interests, lastCohort, type Group, type Profile } from './alerts.ts'
@@ -11,18 +11,30 @@ export function Groups({value,label}: {value: Group; label: string}) {
     {groups.map(g=><option key={g}>{g}</option>)}</select></label>
 }
 
-export function PrivacyNotice() {
-  return <details className="moru-privacy">
-    <summary>개인정보 처리방침</summary>
-    <p>모루 운영팀 · 시행일 {policyVersion}</p>
-    <p>학교 Google 로그인 시 Supabase가 이메일과 계정 식별 정보를 처리해 중부대학교 구성원인지 확인해요. 첫 로그인 때 모루 계정이 만들어져요.</p>
-    <p>캠퍼스는 공지와 문의처를 구분하는 데 필요해요. 입학 연도, 학년, 재학 상태, 전공과 관심 분야는 선택 사항이며 맞춤 안내에 사용해요.</p>
-    <p>저장한 공지와 알림, 프로필, 동의 내역은 탈퇴할 때 삭제해요. 선택 정보는 내 프로필에서 지울 수 있어요. 복구용 프로필과 저장한 공지 사본은 최대 7일간 보관하고 탈퇴하면 바로 삭제해요.</p>
-    <p>질문은 Azure 서버에서 처리해요. 대화 저장을 켜면 최근 질문과 답변 30건을 Supabase에 보관해요. 저장을 꺼도 이전 기록은 남으며 대화 기록에서 직접 삭제할 수 있어요.</p>
-    <p>답변 피드백은 계정과 연결하지 않아 탈퇴 후에도 남아요. 질문이나 피드백에 비밀번호와 연락처를 적지 마세요.</p>
-    <p>동의하지 않아도 로그인 없이 검색할 수 있어요. 탈퇴는 내 프로필에서 할 수 있어요.</p>
-    <a href="mailto:wogns7930@jmail.ac.kr">문의 · wogns7930@jmail.ac.kr</a>
-  </details>
+export function PrivacyNotice({consent = false}: {consent?: boolean}) {
+  const [expanded, setExpanded] = useState(false)
+  const id = useId()
+  return <div className="moru-privacy">
+    <div className="moru-privacy-row">
+      {consent && <label className="moru-choice">
+        <input type="checkbox" required name="consent"/>개인정보 수집·이용 동의 (필수)
+      </label>}
+      <button type="button" className="moru-link" aria-expanded={expanded} aria-controls={id}
+        onClick={()=>setExpanded(!expanded)}>
+        {consent ? expanded ? '접기' : '내용 보기' : '개인정보 처리방침'}
+      </button>
+    </div>
+    <div id={id} hidden={!expanded}>
+      <p>모루 운영팀 · 시행일 {policyVersion}</p>
+      <p>학교 Google 로그인 시 Supabase가 이메일과 계정 식별 정보를 처리해 중부대학교 구성원인지 확인해요. 첫 로그인 때 모루 계정이 만들어져요.</p>
+      <p>캠퍼스는 공지와 문의처를 구분하는 데 필요해요. 입학 연도, 학년, 재학 상태, 전공과 관심 분야는 선택 사항이며 맞춤 안내에 사용해요.</p>
+      <p>저장한 공지와 알림, 프로필, 동의 내역은 탈퇴할 때 삭제해요. 선택 정보는 내 프로필에서 지울 수 있어요. 복구용 프로필과 저장한 공지 사본은 최대 7일간 보관하고 탈퇴하면 바로 삭제해요.</p>
+      <p>질문은 Azure 서버에서 처리해요. 대화 저장을 켜면 최근 질문과 답변 30건을 Supabase에 보관해요. 저장을 꺼도 이전 기록은 남으며 대화 기록에서 직접 삭제할 수 있어요.</p>
+      <p>답변 피드백은 계정과 연결하지 않아 탈퇴 후에도 남아요. 질문이나 피드백에 비밀번호와 연락처를 적지 마세요.</p>
+      <p>동의하지 않아도 로그인 없이 검색할 수 있어요. 탈퇴는 내 프로필에서 할 수 있어요.</p>
+      <a href="mailto:wogns7930@jmail.ac.kr">문의 · wogns7930@jmail.ac.kr</a>
+    </div>
+  </div>
 }
 
 type SchoolProps = {
@@ -53,10 +65,6 @@ export function SchoolProfile({user,busy,error,save,signOut,withdraw,manage}: Sc
   }}>
     {user.configured && <div className="moru-row"><p className="moru-muted">{user.name}</p>
       {manage && <button type="button" onClick={manage}>운영 관리</button>}</div>}
-    <PrivacyNotice/>
-    {!user.configured && <label className="moru-choice">
-      <input type="checkbox" required name="consent"/>개인정보 수집·이용에 동의합니다 (필수)
-    </label>}
     <p className="moru-muted">소속 캠퍼스를 선택해 주세요. 나머지 정보는 선택 사항이에요.</p>
     <label>캠퍼스 (필수)<select name="campus" required value={campus} onChange={e=>setCampus(e.target.value as Profile['campus'])}>
       <option value="" disabled>캠퍼스 선택</option>{campuses.map(c=><option key={c}>{c}</option>)}
@@ -89,9 +97,11 @@ export function SchoolProfile({user,busy,error,save,signOut,withdraw,manage}: Sc
       <p id="moru-history-help" className="moru-muted">켜면 다른 기기에서도 최근 대화 30건을 다시 볼 수 있어요.<br/>
         긴급 상담 번호를 안내한 대화는 저장하지 않아요.</p>
     </div>
+    {!user.configured && <PrivacyNotice consent/>}
     {error && <p ref={notice} tabIndex={-1} className="moru-error" role="alert">{error}</p>}
     <Button type="submit" disabled={busy}>{user.configured ? '변경 사항 저장' : '저장하고 계속'}</Button>
     <Button className="moru-logout" type="button" disabled={busy} onClick={signOut}>로그아웃</Button>
+    {user.configured && <PrivacyNotice/>}
     <button type="button" className="moru-guest" disabled={busy} onClick={withdraw}>회원 탈퇴</button>
   </form>
 }

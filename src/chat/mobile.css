@@ -64,7 +64,6 @@
     padding: 14px 4px 8px;
     overflow-y: auto;
     overscroll-behavior: contain;
-    scrollbar-width: thin;
     outline-offset: -2px;
   }
   .moru-inbox-page > * { flex: none }
