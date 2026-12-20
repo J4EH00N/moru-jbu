@@ -2,7 +2,8 @@
 import { summary } from '../src/chat/summary.ts'
 import { MAX_QUESTION_LENGTH, questionLength, questionLimitMessage } from '../src/chat/search/question.ts'
 import { corpusReader } from './corpus.ts'
-import { campusOf, campuses, type Campus, groups, isCohort, questionGroup, type Group } from '../src/chat/account/alerts.ts'
+import { deadlineOf } from './notice-tracking.ts'
+import { todayKst, campusOf, campuses, type Campus, groups, isCohort, questionGroup, type Group } from '../src/chat/account/alerts.ts'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import contactList from '../src/chat/data/contacts.json' with { type: 'json' }
 import topicData from '../src/chat/data/topics.json' with { type: 'json' }
@@ -122,6 +123,12 @@ export function createChat(corpus: Corpus, embed?: Embed, model?: LocalModel) {
     }
     const prompts = m.crisis || t.state === 'ambiguous' ? undefined
       : guidance?.prompts ?? boards.filter(b => b !== board)
+    // 세부 조건이 일치할 때만 순서를 바꾼다. 동점이면 검색 순위를 유지한다.
+    if (!follow && !board && sources.length > 1) {
+      const terms = normalize(question).match(/20\d\d|[12]학기|[12]차|동계|하계|신입생|복학생|재학생|교내|교외|일반유형|국가근로|국가장학|정정|환불|분할|잔류|입대휴학/g) ?? []
+      const score = (source: Source) => terms.filter(term => normalize(source.title).includes(term)).length
+      if (terms.length) sources.sort((a, b) => score(b) - score(a))
+    }
     const sourceCampus = sources[0] && campusOf(sources[0].title)
     const chung = (sourceCampus || campus) === campuses[1]
     const [fallback] = pick(['main-line'], chung)
@@ -132,12 +139,6 @@ export function createChat(corpus: Corpus, embed?: Embed, model?: LocalModel) {
           link: chung ? undefined : t.topic.link }
       : t.state === 'ambiguous' ? { state: 'ambiguous', options: t.topics.map(({ id, label }) => ({ id, label })) }
       : { state: 'none' }
-    // 세부 조건이 일치할 때만 순서를 바꾼다. 동점이면 검색 순위를 유지한다.
-    if (!follow && !board && sources.length > 1) {
-      const terms = normalize(question).match(/20\d\d|[12]학기|[12]차|동계|하계|신입생|복학생|재학생|교내|교외|일반유형|국가근로|국가장학|정정|환불|분할|잔류|입대휴학/g) ?? []
-      const score = (source: Source) => terms.filter(term => normalize(source.title).includes(term)).length
-      if (terms.length) sources.sort((a, b) => score(b) - score(a))
-    }
     const first = documents.get(sources[0]?.url)
     const personalized = first && /생활관/.test(first.title) && /재학생|복학생|신입생|편입생/.test(group)
       && !questionGroup(question) && !/전체|모든|수시|정시|학생별/.test(question)
@@ -154,7 +155,11 @@ export function createChat(corpus: Corpus, embed?: Embed, model?: LocalModel) {
         generated = await model.answer(question, first, follow ? previous?.question : undefined, modelSignal)
       } catch { signal?.throwIfAborted() }
     }
-    const answer = generated ?? fallbackAnswer
+    const content = generated ?? fallbackAnswer
+    const deadline = first && !first.poster && first.board?.endsWith('공지') && !contactFollow
+      ? deadlineOf(first, questionGroup(question) || group) : ''
+    const answer = deadline && deadline < todayKst() && content
+      ? `이 공지의 신청 기간은 ${deadline}에 끝났어요.\n${content}` : content
     return { generated: !!generated, prompts, inquiry: guidance?.inquiry, crisis: m.crisis ? pick(data.crisis.contacts, chung) : null, topic, majors: m.majors, sources, fallback, answer }
   }
 }

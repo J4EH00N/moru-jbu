@@ -9,7 +9,9 @@ test('학교 Google 계정만 안내하고 인증 후 같은 사이트로 돌아
   const origin = new URL(page.url()).origin
   await page.getByRole('button',{name:'로그인',exact:true}).click()
   const dialog = page.getByRole('dialog')
-  await expect(dialog.getByText(/@jmail.ac.kr/)).toBeVisible()
+  await expect(dialog.getByText(/중부대학교 계정/)).toBeVisible()
+  await dialog.getByText('개인정보 처리방침').click()
+  await expect(dialog.getByRole('link',{name:/문의/})).toHaveAttribute('href','mailto:wogns7930@jmail.ac.kr')
   await expect(dialog.locator('input')).toHaveCount(0)
   await expect(page.getByText(/회원가입|Apple로/)).toHaveCount(0)
   const request = page.waitForRequest('**/auth/v1/authorize*')
@@ -42,6 +44,10 @@ test('학교 Google 첫 로그인 후 학번과 전공을 선택하고 내 프�
   const dialog=page.getByRole('dialog')
   await expect(dialog.getByRole('heading',{name:'내 학교 정보'})).toBeVisible()
   const campus = dialog.locator('[name=campus]')
+  await dialog.getByRole('button',{name:'저장하고 계속'}).click()
+  const consent = dialog.getByRole('checkbox',{name:/개인정보 수집/})
+  await expect(consent).toBeFocused()
+  await consent.check()
   await dialog.getByRole('button',{name:'저장하고 계속'}).click()
   await expect(campus).toBeFocused()
   await campus.selectOption('충청국제캠퍼스')
@@ -93,6 +99,7 @@ test('회원 탈퇴를 취소하면 요청하지 않고, 삭제를 확정하면 
   await submitLogin(page)
   const button=(name:string)=>page.getByRole('button',{name,exact:true})
   await button('내 프로필').click()
+  await expect(button('운영 관리')).toHaveCount(0)
   await button('회원 탈퇴').click()
   await button('취소').click()
   expect(calls).toBe(0)
@@ -103,4 +110,31 @@ test('회원 탈퇴를 취소하면 요청하지 않고, 삭제를 확정하면 
   await expect(page.getByText('회원 탈퇴가 완료됐어요.')).toBeVisible()
   await expect(button('내 프로필')).toHaveCount(0)
   expect(calls).toBe(2)
+})
+
+test('운영 관리에서 갱신 실패를 확인하고 피드백을 검토한다',async({page})=>{
+  await mockGoogle(page,{id:'operator'})
+  const user={...emptyProfile,configured:true,campus:'고양창의캠퍼스',name:'student@jmail.ac.kr'}
+  await page.route('**/api/alerts',route=>route.fulfill({json:{user,operator:true,refreshWarning:true,alerts:[],subscriptions:[],recommendations:[]}}))
+  let status='new', complete=false
+  await page.route('**/api/alerts/admin',route=>{
+    const input=route.request().postDataJSON()
+    if(input?.action==='review') status=input.status
+    if(input?.action==='refresh') complete=true
+    const now=new Date().toISOString()
+    return route.fulfill({json:{profiles:1,questions:5,notices:626,saved:3,success:complete?now:null,
+      runs:[{finished_at:now,complete,updated:0,boards:4,failures:complete?0:1}],
+      summary:{pending:1,up:2,down:1},cases:status==='fixed'?[]:[{id:1,status,topic:'기숙사',reason:'schedule',note:'날짜 확인'}]}})
+  })
+  await submitLogin(page)
+  const button=(name:string)=>page.getByRole('button',{name,exact:true})
+  await button('내 프로필').click()
+  await button('운영 관리').click()
+  await expect(page.getByRole('alert')).toContainText('오류 1건')
+  await button('다시 수집').click()
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  await button('검토 시작').click()
+  await page.getByLabel('처리 근거').fill('원문 확인')
+  await button('반영 완료').click()
+  await expect(page.getByText('검토할 의견이 없어요.')).toBeVisible()
 })

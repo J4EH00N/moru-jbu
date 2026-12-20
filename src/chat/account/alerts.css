@@ -151,5 +151,18 @@
 
 .moru-panel .moru-google { height: 44px; border-radius: 11px; gap: 10px; font-size: 14px; box-shadow: none }
 .moru-google svg { width: 18px; height: 18px }
+.moru-privacy { color:var(--moru-detail); font-size:13px; line-height:1.65; word-break:keep-all; overflow-wrap:anywhere }
+.moru-privacy summary { cursor:pointer; color:var(--moru-link); padding-block:5px }
+.moru-privacy p { margin-bottom:8px }
+.moru-privacy a { text-decoration:underline }
 .moru-guest { min-height: 44px; margin-top: -9px; border-radius: 11px; color: var(--moru-detail); font-weight: 500 }
 .moru-guest:hover, .moru-guest:focus-visible { color: var(--popover-foreground); background: var(--accent) }
+
+.moru-account .moru-refresh-warning { color:var(--moru-danger); font-weight:750; min-width:28px }
+.moru-ops { display:grid; grid-template-columns:minmax(0,1fr); gap:14px; font-size:14px; word-break:keep-all; overflow-wrap:anywhere }
+.moru-ops summary { cursor:pointer; color:var(--moru-link) }
+.moru-ops article { padding:14px; background:var(--moru-tint); border-radius:14px }
+.moru-ops article p, .moru-ops details p { margin:6px 0; font-size:13px }
+.moru-ops textarea { display:block; padding:10px; width:100%; border:1px solid var(--border); border-radius:8px; margin-bottom:8px; background:var(--popover) }
+.moru-ops form button + button { margin-left:8px }
+.moru-ops .moru-row [data-slot=button] { background:var(--moru-link); color:var(--background) }

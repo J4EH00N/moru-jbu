@@ -21,6 +21,9 @@ export async function refreshNotices(file: string, read: () => Corpus, tracked: 
   const available = () => Date.now() + 22000 < deadline
   const labels = new Map<string,string>()
   const targets = new Map<string,string>()
+  const recheck = new Map<string,string>()
+  // Rotate through unchanged titles to catch edits to the body without a full crawl.
+  const slot = Math.floor(Date.now()/1800000)
   for (const board of BOARDS) {
     const prefix = `/board.es?mid=${board.mid}&bid=${board.bid}`
     const path = SITE + prefix + '&act=view&list_no='
@@ -28,6 +31,7 @@ export async function refreshNotices(file: string, read: () => Corpus, tracked: 
       if (url.startsWith(path) && /^\d+$/.test(url.slice(path.length))) targets.set(url,board.name)
     }
     if (!available()) break
+    const known:string[] = []
     try {
       for (let n = 1; n <= 3; n++) {
         if (!available()) { failures++; break }
@@ -46,14 +50,16 @@ export async function refreshNotices(file: string, read: () => Corpus, tracked: 
           if (doc?.listTitle === row.title || title === row.title ||
               (row.title.endsWith('..') && title?.startsWith(row.title.slice(0,-2)))) {
             if (!row.pinned) reachedKnown = true
+            if (!tracked.has(url)) known.push(url)
           } else targets.set(url,board.name)
         }
         if (!rows.length || reachedKnown) break
       }
+      if (known.length && Number.isFinite(deadline)) recheck.set(known[slot % known.length],board.name)
     } catch { failures++; console.warn(board.name, '새 글 수집 실패') }
   }
   // 목록을 모두 확인한 뒤 구독 글과 새 글의 본문을 읽는다.
-  for (const [url,board] of targets) {
+  for (const [url,board] of [...targets,...recheck]) {
     if (!available()) { failures++; break }
     try {
       const view = parseView(await load(url.slice(SITE.length)))

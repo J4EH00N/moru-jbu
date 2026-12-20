@@ -1,3 +1,4 @@
+export const policyVersion = '2026-12-20'
 export const groups = ['재학생', '복학생', '편입생', '신입생', '휴학생', '졸업예정자'] as const
 export type Group = typeof groups[number] | ''
 export function questionGroup(text: string): Group {
@@ -36,6 +37,8 @@ export type Alert = {
   id: number; title: string; url: string; summary: string; created: number; seen: boolean
 }
 export type Dashboard = {
+  operator?: boolean
+  refreshWarning?: boolean
   user?: Profile & { name: string; configured: boolean }
   recommendations: Recommendation[]
   subscriptions: Subscription[]

@@ -1,9 +1,11 @@
 """Build and check a self-contained Node 24 search deployment without credentials."""
-import json, os, subprocess, tempfile, zipfile, time, urllib.request
+import json, os, subprocess, tempfile, zipfile, time, urllib.request, shutil
 from pathlib import Path
 
 out = Path('_workspace/moru-search.zip')
 out.parent.mkdir(exist_ok=True)
+if out.exists() and zipfile.is_zipfile(out):
+    shutil.copyfile(out,out.with_name('moru-search-'+time.strftime('%Y%m%d-%H%M%S')+'.zip'))
 subprocess.run(['npm.cmd' if os.name=='nt' else 'npm','run','build'], check=True)
 corpus = json.loads(Path('server/chat/corpus.json').read_text(encoding='utf8'))
 assert corpus['docs']
@@ -12,7 +14,7 @@ for doc in corpus['docs']:
 with zipfile.ZipFile(out,'w',zipfile.ZIP_DEFLATED) as z:
     z.writestr('package.json',json.dumps({'type':'module','scripts':{'start':'node server/search-server.ts'}}))
     z.writestr('server/chat/corpus.json',json.dumps(corpus,ensure_ascii=False))
-    for folder,names in [('server','search-server chat corpus embed notice-answer guides alerts alert-store feedback notice-tracking recommendations refresh-notices'),
+    for folder,names in [('server','search-server chat corpus embed notice-answer guides alerts alert-store feedback feedback-review notice-tracking recommendations refresh-notices'),
                          ('src/chat','summary'),
                          ('src/chat/account','schoolAccount alerts'),
                          ('src/chat/search','match question rank'),

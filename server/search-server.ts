@@ -52,7 +52,10 @@ const server = createServer({ requestTimeout: 15000, headersTimeout: 10000 }, as
         res.writeHead(report?.complete ? 200 : 503, {'Content-Type':'application/json','Cache-Control':'no-store'})
         return res.end(JSON.stringify(report ?? {complete:false}))
       }
-      if (api[1] === 'chat') await chat(req, res)
+      if (api[1] === 'chat') {
+        await chat(req, res)
+        if (res.statusCode === 200 && res.writableEnded) alerts?.countQuestion()
+      }
       else if (!alerts) res.writeHead(503).end()
       else if (api[1] === 'alerts') await alerts.handle(req, res)
       else await alerts.feedback.handle(req, res)

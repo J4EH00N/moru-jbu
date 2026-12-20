@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { Pool } from 'pg'
 import { createAlertStore } from '../server/alert-store.ts'
-import { todayKst } from '../src/chat/account/alerts.ts'
+import { policyVersion, todayKst } from '../src/chat/account/alerts.ts'
 import { removeTestMessages, signupMessage } from './signup-mail.ts'
 
 test('로컬 Supabase에서 구독자별 후속 공지, 중복 방지와 읽음 상태를 검증한다', async () => {
@@ -45,7 +45,10 @@ test('로컬 Supabase에서 구독자별 후속 공지, 중복 방지와 읽음 
       assert.equal(verified.data.session?.user.id,data.user.id)
     }
     const [a,b] = users
-    const profile = {action:'profile', campus:'고양창의캠퍼스', major:'', grade:'3', group:'재학생', cohort:2024}
+    const profile = {action:'profile',policyVersion, campus:'고양창의캠퍼스', major:'', grade:'3', group:'재학생', cohort:2024}
+    await assert.rejects(store.change(a,{...profile,policyVersion:undefined}))
+    await assert.rejects(store.change(a,{...profile,policyVersion:'obsolete'}))
+    await store.change(b,{...profile,cohort:null})
     for (const grade of ['5','6']) await assert.rejects(store.change(a,{...profile,grade}))
     assert.equal(await store.remember(a,'동의 전','답변'), false)
     await assert.rejects(store.change(a,{...profile,campus:''}))
@@ -54,6 +57,9 @@ test('로컬 Supabase에서 구독자별 후속 공지, 중복 방지와 읽음 
     await assert.rejects(store.change(a,{...personal,campus:'잘못된 캠퍼스'}))
     await assert.rejects(store.change(a,{...personal,historyEnabled:'true'}))
     await store.change(a,personal)
+    await store.change(a,personal)
+    const events = async () => (await db.query('select history_enabled from moru.consent_events where owner=$1 order by id',[a])).rows
+    assert.deepEqual(await events(),[{history_enabled:true}])
     const savedProfile = (await store.dashboard(a,'')).user
     assert.deepEqual(savedProfile.interests,personal.interests)
     assert.equal(savedProfile.campus,personal.campus)
@@ -71,6 +77,7 @@ test('로컬 Supabase에서 구독자별 후속 공지, 중복 방지와 읽음 
     await store.change(a,{action:'deleteHistory',all:true})
     assert.deepEqual(await store.history(a),[])
     await store.change(a, profile)
+    assert.deepEqual(await events(),[{history_enabled:true},{history_enabled:false}])
     assert.equal(await store.remember(a,'저장 중지','답변'),false)
     assert.deepEqual(await store.history(a),[])
     assert.equal((await store.dashboard(a,'')).user.cohort,2024)

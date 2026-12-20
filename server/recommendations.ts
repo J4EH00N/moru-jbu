@@ -37,7 +37,7 @@ export function recommend(docs: Iterable<Doc>, p: Profile, saved: Set<string>, n
   for (const doc of docs) {
     if (saved.has(doc.url) || !doc.date || doc.date > today) continue
     const age = (Date.parse(today) - Date.parse(doc.date)) / 86400000
-    if (!Number.isFinite(age) || age > 90) continue
+    if (!Number.isFinite(age) || age < 0 || age > 90) continue
     const title = compact(doc.title)
     const campus = campusOf(doc.title)
     if (p.campus && campus && p.campus !== campus) continue

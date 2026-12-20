@@ -39,6 +39,7 @@ export function createAlerts(env: Record<string,string>, file: string, read: () 
     return syncing
   }
   let collecting = false
+  let questions = 0
   async function refresh(scheduled = false) {
     if (collecting) return
     collecting = true
@@ -50,8 +51,12 @@ export function createAlerts(env: Record<string,string>, file: string, read: () 
         : undefined
       await sync()
       await store.remind()
+      if (report) await store.logRefresh(report)
       return report
-    } catch { console.warn('모루 공지 갱신 실패. 다음 주기에 다시 시도합니다.') }
+    } catch {
+      await store.logRefresh().catch(()=>{})
+      console.warn('모루 공지 갱신 실패. 다음 주기에 다시 시도합니다.')
+    }
     finally { collecting = false }
   }
   const interval = Number(env.MORU_REFRESH_MINUTES ?? 30)
@@ -77,11 +82,16 @@ export function createAlerts(env: Record<string,string>, file: string, read: () 
       res.end(JSON.stringify(data))
     }
     if (req.method === 'GET' && req.url === '/config') return reply({ url, key, ...await socialProviders() })
+    const admin = req.url === '/admin' && (req.method === 'GET' || req.method === 'POST')
     const history = req.method === 'GET' && req.url === '/history'
     const deleting = req.method === 'DELETE' && req.url === '/account'
-    if (!deleting && !history && (req.url !== '/' || !['GET','POST'].includes(req.method ?? ''))) return reply({}, 404)
+    if (!admin && !deleting && !history && (req.url !== '/' || !['GET','POST'].includes(req.method ?? ''))) return reply({}, 404)
     const user = await currentUser(req)
     if (!user) return reply({}, 401)
+    const operator = !!env.MORU_ADMIN_EMAIL?.trim() && user.email?.toLowerCase() === env.MORU_ADMIN_EMAIL.trim().toLowerCase()
+    if (admin && !operator) return reply({},403)
+    const report = async (past=false) => reply({...await store.operations(past), questions, notices:read().docs.length})
+    if (admin && req.method === 'GET') return report()
     if (deleting) {
       if (req.headers['x-moru-confirm'] !== 'delete-account' ||
           !['http://' + req.headers.host,'https://' + req.headers.host].includes(req.headers.origin ?? '')) return reply({}, 403)
@@ -104,17 +114,28 @@ export function createAlerts(env: Record<string,string>, file: string, read: () 
       try {
         const data = JSON.parse(body)
         if (!data || typeof data !== 'object') throw new BadInput()
+        if (admin) {
+          if (data.action === 'refresh') {
+            if (collecting) return reply({error:'이미 공지를 수집하고 있어요.'},409)
+            await refresh(true)
+          } else if (data.action === 'review' && ['reviewing','fixed','dismissed'].includes(data.status)
+              && typeof data.note === 'string') {
+            await store.review(data.id,data.status,data.note)
+          } else if (data.action !== 'list') throw new BadInput()
+          return report(data.past === true)
+        }
         await store.change(user.id, data)
       } catch (e) {
-        if (e instanceof SyntaxError || e instanceof BadInput) return reply({ error: '항목을 다시 확인해 주세요.' }, 400)
+        if (e instanceof SyntaxError || e instanceof BadInput) return reply({ error: e instanceof BadInput && e.message || '항목을 다시 확인해 주세요.' }, 400)
         throw e
       }
     }
-    reply(await store.dashboard(user.id, user.email ?? '모루 회원'))
+    const dashboard = await store.dashboard(user.id, user.email ?? '모루 회원')
+    reply({...dashboard, operator, refreshWarning:operator && await store.refreshWarning()})
   }
   async function scheduledRefresh(ticket: string) {
     if (!await store.claimRefresh(ticket)) return null
     return refresh(true)
   }
-  return { scheduledRefresh, handle, remember, feedback: store.feedback, close() { clearInterval(timer); void store.close() } }
+  return { countQuestion(){ questions++ }, scheduledRefresh, handle, remember, feedback: store.feedback, close() { clearInterval(timer); void store.close() } }
 }

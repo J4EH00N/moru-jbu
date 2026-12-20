@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { Pool } from 'pg'
-import { campuses, emptyProfile, grades, groups, interests, isCohort, todayKst, type Group, type HistoryItem, type Profile, type Subscription } from '../src/chat/account/alerts.ts'
+import { policyVersion, campuses, emptyProfile, grades, groups, interests, isCohort, todayKst, type Group, type HistoryItem, type Profile, type Subscription } from '../src/chat/account/alerts.ts'
+import { feedbackReport, reviewFeedback } from './feedback-review.ts'
 import { recommend } from './recommendations.ts'
 import { createFeedback, saveFeedback } from './feedback.ts'
 import type { Doc } from '../src/chat/types.ts'
@@ -78,17 +79,21 @@ export function createAlertStore(connectionString: string) {
 
   async function dashboard(owner: string, email: string) {
     await remind(Date.now(), owner)
-    const profile = (await db.query<Profile>(`select major, grade, cohort, student_group as "group", campus, interests,
-      history_enabled as "historyEnabled" from moru.profiles where owner=$1`, [owner])).rows[0]
+    const profile = (await db.query<Profile & {accepted:boolean}>(`select policy_version=$2 as accepted, major, grade, cohort, student_group as "group", campus, interests,
+      history_enabled as "historyEnabled" from moru.profiles where owner=$1`, [owner,policyVersion])).rows[0]
     if (profile?.grade && !grades.includes(profile.grade)) profile.grade = ''
+    if (!profile?.accepted) {
+      return {user:{...emptyProfile, ...profile, historyEnabled:false, name:email, configured:false},
+        subscriptions:[], alerts:[], recommendations:[]}
+    }
     const subscriptions = (await db.query<Subscription>(`select ${fields} from moru.subscriptions
       where owner=$1 order by watching desc, deadline nulls last, id desc`, [owner])).rows
     const alerts = (await db.query(`select n.id,n.url,n.title,n.summary,n.seen,extract(epoch from n.created_at)::float8 * 1000 as created
       from moru.notifications n join moru.subscriptions s on s.id=n.subscription
       where s.owner=$1 order by n.id desc limit 100`, [owner])).rows
-    const recommendations = profile ? recommend(notices.values(), profile,
-      new Set(subscriptions.flatMap(s => [s.url, s.latestUrl]))) : []
-    return { user: { name: email, configured: !!profile?.campus, ...(profile ?? emptyProfile) }, subscriptions, alerts, recommendations }
+    const recommendations = recommend(notices.values(), profile,
+      new Set(subscriptions.flatMap(s => [s.url, s.latestUrl])))
+    return { user: { name: email, configured: !!profile?.campus, ...profile }, subscriptions, alerts, recommendations }
   }
 
   async function remember(owner: string, question: string, answer: string) {
@@ -96,7 +101,7 @@ export function createAlertStore(connectionString: string) {
     try {
       await client.query('begin')
       // Serialize turns from multiple devices with preference changes.
-      const profile = await client.query('select history_enabled from moru.profiles where owner=$1 for update', [owner])
+      const profile = await client.query('select history_enabled from moru.profiles where owner=$1 and policy_version=$2 for update', [owner,policyVersion])
       const enabled = profile.rows[0]?.history_enabled === true
       if (enabled) {
         await client.query('insert into moru.chat_history(owner,question,answer) values ($1,$2,$3)', [owner,question,answer])
@@ -119,6 +124,7 @@ export function createAlertStore(connectionString: string) {
   async function change(owner: string, input: Record<string, unknown>) {
     const { action, major, grade, group, url, watching, deadline, id } = input
     if (action === 'profile') {
+      if (input.policyVersion !== policyVersion) throw new BadInput()
       const cohort = input.cohort ?? null
       const {campus = '', interests: selected = [], historyEnabled = false} = input
       if (cohort !== null && !isCohort(cohort)) throw new BadInput()
@@ -126,13 +132,14 @@ export function createAlertStore(connectionString: string) {
           !Array.isArray(selected) || selected.length > interests.length || !selected.every(value=>interests.includes(value))) throw new BadInput()
       if (typeof major !== 'string' || major.length > 64 || typeof grade !== 'string' ||
           (grade !== '' && !grades.includes(grade)) || !isGroup(group)) throw new BadInput()
-      await db.query(`insert into moru.profiles(owner,major,grade,student_group,cohort,campus,interests,history_enabled)
-        values ($1,$2,$3,$4,$5,$6,$7,$8) on conflict (owner) do update set major=$2,grade=$3,student_group=$4,
-        cohort=$5,campus=$6,interests=$7,history_enabled=$8`,
-        [owner, major.trim(), grade, group, cohort, campus, [...new Set(selected)], historyEnabled])
+      await db.query(`insert into moru.profiles(owner,major,grade,student_group,cohort,campus,interests,history_enabled,policy_version)
+        values ($1,$2,$3,$4,$5,$6,$7,$8,$9) on conflict (owner) do update set major=$2,grade=$3,student_group=$4,
+        cohort=$5,campus=$6,interests=$7,history_enabled=$8,policy_version=$9`,
+        [owner, major.trim(), grade, group, cohort, campus, [...new Set(selected)], historyEnabled,policyVersion])
     } else if (action === 'deleteHistory' && (input.all === true || Number.isSafeInteger(id))) {
       await db.query('delete from moru.chat_history where owner=$1 and ($2::int is null or id=$2)', [owner, input.all === true ? null : id])
     } else if (action === 'save') {
+      if (!(await db.query('select 1 from moru.profiles where owner=$1 and policy_version=$2',[owner,policyVersion])).rowCount) throw new BadInput()
       const doc = typeof url === 'string' && notices.get(url)
       if (!doc || typeof watching !== 'boolean' || !isGroup(group) || typeof deadline !== 'string' ||
           (deadline && !isDay(deadline))) throw new BadInput()
@@ -170,5 +177,29 @@ export function createAlertStore(connectionString: string) {
     const result = await db.query('select moru.delete_account($1, $2) as deleted', [owner, session])
     return result.rows[0].deleted === true
   }
-  return { deleteAccount, claimRefresh, sync, remind, dashboard, change, tracked, hasPreferences, remember, history, feedback, close: () => db.end() }
+  async function logRefresh(report?: {complete:boolean; boards:number; updated:number; failures:number}) {
+    await db.query(`with cleanup as (delete from moru.refresh_log where finished_at < now()-interval '7 days')
+      insert into moru.refresh_log(complete,boards,updated,failures) values ($1,$2,$3,$4)`,
+      [report?.complete ?? false, report?.boards ?? 0, report?.updated ?? 0, report?.failures ?? 1])
+  }
+  async function refreshWarning():Promise<boolean> {
+    const {rows} = await db.query(`select complete and finished_at > now()-interval '75 minutes' as ok
+      from moru.refresh_log order by finished_at desc limit 1`)
+    return !rows[0]?.ok
+  }
+  async function operations(history:boolean) {
+    const {rows:[stats]} = await db.query(`select (select count(*)::int from moru.profiles) as profiles,
+      (select count(*)::int from moru.subscriptions) as saved,
+      (select max(finished_at) from moru.refresh_log where complete) as success`)
+    const {rows:runs} = await db.query('select * from moru.refresh_log order by finished_at desc limit 5')
+    return {...stats,runs,...await feedbackReport(db,history)}
+  }
+  async function review(id:number,status: 'reviewing'|'fixed'|'dismissed',note:string) {
+    try { await reviewFeedback(db,id,status,note) }
+    catch (error) {
+      if (error instanceof Error && !('code' in error)) throw new BadInput(error.message)
+      throw error
+    }
+  }
+  return { refreshWarning,logRefresh,operations,review,deleteAccount, claimRefresh, sync, remind, dashboard, change, tracked, hasPreferences, remember, history, feedback, close: () => db.end() }
 }

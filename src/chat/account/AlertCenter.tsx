@@ -2,22 +2,23 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import { useAuiState } from '@assistant-ui/react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { Bell, BellRing, Bookmark, CalendarDays, Check, LoaderCircle, ChevronLeft, PanelLeftClose, PanelLeftOpen, UserRound, X } from 'lucide-react'
-import { daysLeft, type Dashboard, type Group, type Subscription } from './alerts.ts'
+import { policyVersion, daysLeft, type Dashboard, type Group, type Subscription } from './alerts.ts'
 import type { Source } from '../types.ts'
 import { Button } from '@/components/ui/button'
 import { ChatHistory } from '../history/ChatHistory.tsx'
-import { Groups, SchoolProfile } from './AccountPanels.tsx'
+import { PrivacyNotice, Groups, SchoolProfile } from './AccountPanels.tsx'
 import { ThemeMenu } from '../ThemeMenu.tsx'
 import { useMobileSheet } from './useMobileSheet.ts'
 import { InboxEmpty, InboxSections, type InboxTab } from './InboxSections.tsx'
 import { schoolDomain, isSchoolSession } from './schoolAccount.ts'
+import { Operations } from './Operations.tsx'
 import { GoogleIcon } from './SocialLogin.tsx'
 import './alerts.css'
 import '../mobile.css'
 
 type Target = Pick<Source, 'url' | 'title'> & { group: Group }
 type Connection = { client: SupabaseClient; google: boolean }
-type Panel = 'withdraw' | 'login' | 'profile' | 'inbox'
+type Panel = 'admin' | 'withdraw' | 'login' | 'profile' | 'inbox'
 const empty: Dashboard = { subscriptions: [], alerts: [], recommendations: [] }
 const Center = createContext<{
   data: Dashboard
@@ -94,6 +95,8 @@ export function AccountMenu() {
         <button onClick={()=>ctx.open()}><Bell size={17}/>내 알림
           {unread > 0 && <span className="moru-count"><span key={unread}>{unread}</span></span>}
         </button>
+        {ctx.data.operator && ctx.data.refreshWarning && ctx.data.user?.configured &&
+          <button className="moru-refresh-warning" onClick={()=>ctx.open(undefined,'admin')} aria-label="공지 갱신 확인" title="공지 갱신 확인">!</button>}
         <button className="moru-me" onClick={()=>ctx.open(undefined,'profile')}><UserRound size={17}/>내 프로필</button>
       </> : <button className="moru-join" onClick={()=>ctx.open(undefined,'login')}>로그인</button>)}
       <ThemeMenu />
@@ -338,9 +341,9 @@ export function AlertCenter({ children }: {children: ReactNode}) {
     setTip(error ? '탈퇴가 완료됐어요. 새로고침해 로그인 상태를 확인해 주세요.' : '회원 탈퇴가 완료됐어요.')
   })
 
-  const mobileInbox = sheet.mobile && user && panel !== 'withdraw' && !profile && !target
+  const mobileInbox = sheet.mobile && user && panel === 'inbox' && !profile && !target
   const title = !token ? '모루 시작하기' :
-    panel === 'withdraw' ? '회원 탈퇴' : profile ? (user.configured ? '내 프로필' : '내 학교 정보') : target ? '공지 알림 설정' : '내 알림'
+    panel === 'admin' ? '운영 관리' : panel === 'withdraw' ? '회원 탈퇴' : profile ? (user.configured ? '내 프로필' : '내 학교 정보') : target ? '공지 알림 설정' : '내 알림'
   return <Center.Provider value={service || connectionFailed
     ? {data,open,token,thread,reconnect:connectionFailed ? reconnect : undefined} : null}>
     {children}
@@ -356,6 +359,7 @@ export function AlertCenter({ children }: {children: ReactNode}) {
       onClick={e => { if (e.target === e.currentTarget) sheet.dismiss(e.detail) }}>
       <div className="moru-panel-content">
         <div className="moru-head" {...sheet.handle}>
+          {panel==='admin' && <button aria-label="내 프로필로" onClick={()=>open(undefined,'profile')}><ChevronLeft size={20}/></button>}
           {user && target && user.configured &&
             <button aria-label="내 알림으로" onClick={() => open()}><ChevronLeft size={20}/></button>}
           <h2 id="moru-heading">{title}</h2>
@@ -372,6 +376,7 @@ export function AlertCenter({ children }: {children: ReactNode}) {
           <p className="moru-muted">중부대학교 계정(@{schoolDomain})으로 로그인하고<br/>
             {target ? '이 공지의 변경 소식을 받아보세요.' : '나에게 필요한 학교 소식을 받아보세요.'}
           </p>
+          <PrivacyNotice/>
           {service?.google ? <Button type="button" variant="outline" className="moru-google" aria-busy={busy} disabled={busy} onClick={login}>
             {busy ? <LoaderCircle className="animate-spin" aria-hidden /> : <GoogleIcon />}학교 Google 계정으로 계속하기
           </Button> : <button className="moru-link" onClick={() => {connection = undefined; reconnect()}}>Google 로그인 다시 연결</button>}
@@ -382,7 +387,8 @@ export function AlertCenter({ children }: {children: ReactNode}) {
         </> : !user ? <div className="moru-row">
           {!loadError && <span role="status" className="moru-skeleton"><span className="sr-only">알림을 불러오고 있어요.</span></span>}
           <button onClick={signOut}>로그아웃</button>
-        </div> : panel === 'withdraw' ? <div className="moru-form">
+        </div> : panel === 'admin' && data.operator && user.configured ? <Operations token={token}/>
+        : panel === 'withdraw' ? <div className="moru-form">
           <strong>{user.name}</strong>
           <p>모루 프로필, 대화 기록, 저장한 공지와 알림이 모두 삭제돼요. 다시 가입해도 복구할 수 없어요.</p>
           <p className="moru-muted">학교 Google 계정과 익명으로 보낸 답변 피드백은 그대로 남아요.</p>
@@ -390,8 +396,8 @@ export function AlertCenter({ children }: {children: ReactNode}) {
           <Button type="button" className="moru-logout" disabled={busy} onClick={withdraw}>
             {busy ? '탈퇴 처리 중…' : '모루 계정 영구 삭제'}
           </Button>
-        </div> : profile ? <SchoolProfile withdraw={()=>open(undefined,'withdraw')} user={user} busy={busy} error={error} signOut={signOut} save={values =>
-          update({action:'profile',...values}, () => {
+        </div> : profile ? <SchoolProfile manage={data.operator && user.configured ? ()=>open(undefined,'admin') : undefined} withdraw={()=>open(undefined,'withdraw')} user={user} busy={busy} error={error} signOut={signOut} save={values =>
+          update({action:'profile',...values,policyVersion}, () => {
             setPanel('inbox')
             if (user.configured) dialog.current?.close()
           })} />

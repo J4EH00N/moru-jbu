@@ -195,6 +195,10 @@ test('구독 없이 네 게시판을 조회하고 새 글을 다음 검색에 �
     })
     assert.equal(repeat.complete,true)
     assert.equal(repeat.checked,0)
+    const rotated = await refreshNotices(file,read,new Set(),async path =>
+      path.includes('act=view') ? view : list,Date.now()+110000)
+    assert.equal(rotated.checked,4)
+    assert.equal(rotated.updated,0)
     const previous = read()
     const failed = await refreshNotices(file,read,new Set(),async () => '<html>maintenance</html>')
     assert.equal(failed.complete,false)
@@ -242,4 +246,13 @@ test('고정 공지만 익숙해도 다음 페이지의 새 공지를 찾고, �
     assert.equal(changed.updated,1)
     assert.match(saved()!.text,/수정된 본문/)
   } finally { rmSync(dir,{recursive:true}) }
+})
+
+test('신청 마감일이 지난 공지는 답변 첫 줄에서 알리고 맞춤 추천에서 제외한다', async()=>{
+  const doc={...base,title:'고양창의캠퍼스 장학금 신청 안내',text:'장학금 신청 기간 2020.01.01 ~ 2020.01.31'}
+  const reply=await createChat({docs:[doc],builtAt:doc.date})('장학금 신청 기간')
+  assert.match(reply.answer ?? '',/^이 공지의 신청 기간은 2020-01-31에 끝났어요/)
+  const profile={...emptyProfile,interests:['장학금' as const]}
+  assert.deepEqual(recommend([doc],profile,new Set(),Date.parse('2026-12-01')),[])
+  assert.deepEqual(recommend([{...doc,text:'장학금'}],profile,new Set(),Date.parse('2026-11-01')),[])
 })
