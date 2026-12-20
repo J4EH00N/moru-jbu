@@ -6,6 +6,7 @@ import './history.css'
 
 type HistoryProps = {
   token: string
+  localItems?: HistoryItem[]
   visible: boolean
   enabled: boolean
   settings: () => void
@@ -44,9 +45,10 @@ function HistoryAnswer({answer}: {answer:string}) {
   </div>
 }
 
-export function ChatHistory({token, visible, enabled, settings, remove}: HistoryProps) {
+export function ChatHistory({token, localItems, visible, enabled, settings, remove}: HistoryProps) {
   const saving = useAuiState(s => enabled && s.thread.isRunning)
-  const [items, setItems] = useState<HistoryItem[]>()
+  const [remoteItems, setItems] = useState<HistoryItem[]>()
+  const items = localItems ?? remoteItems
   const [query, setQuery] = useState('')
   const [confirm, setConfirm] = useState<number | 'all'>()
   const [busy, setBusy] = useState(false)
@@ -58,7 +60,7 @@ export function ChatHistory({token, visible, enabled, settings, remove}: History
   useEffect(() => {
     if (busy) return
     setConfirm(undefined)
-    if (!visible || saving) return
+    if (!token || !visible || saving) return
     const controller = new AbortController()
     const {signal} = controller
     fetch('/api/alerts/history', {headers:{Authorization:'Bearer '+token}, signal})
@@ -80,7 +82,7 @@ export function ChatHistory({token, visible, enabled, settings, remove}: History
     setError(undefined)
     try {
       await remove(id)
-      setItems(list => id === 'all' ? [] : list?.filter(item => item.id !== id))
+      if (!localItems) setItems(list => id === 'all' ? [] : list?.filter(item => item.id !== id))
     } catch {
       setError('delete')
     } finally {
@@ -114,7 +116,7 @@ export function ChatHistory({token, visible, enabled, settings, remove}: History
         !items.length ? <div className="moru-history-empty">
           <MessageSquare size={22} aria-hidden />
           <strong>저장된 대화가 없어요</strong>
-          <p>{enabled ? '질문을 보내면 여기서 답변을 다시 볼 수 있어요.' : '내 프로필에서 기록 저장을 켜면 다음 대화부터 볼 수 있어요.'}</p>
+          <p>{enabled ? '질문을 보내면 여기서 답변을 다시 볼 수 있어요.' : localItems ? '아래에서 기록 저장을 켜면 다음 대화부터 볼 수 있어요.' : '내 프로필에서 기록 저장을 켜면 다음 대화부터 볼 수 있어요.'}</p>
         </div> :
         !results?.length ? <p role="status">이 단어가 들어간 대화가 없어요. 다른 단어로 검색해 보세요.</p> :
         results.map(item => <details name="moru-records" className="moru-record" key={item.id}
@@ -134,7 +136,7 @@ export function ChatHistory({token, visible, enabled, settings, remove}: History
         </details>)}
     </div>
     <div className="moru-history-tools">
-      {confirm !== 'all' && <button onClick={settings} title="내 프로필에서 저장 설정 변경">
+      {confirm !== 'all' && <button onClick={settings} title={localItems ? '체험 중 기록 저장 켜기 또는 끄기' : '내 프로필에서 저장 설정 변경'}>
         <Settings2 size={16} aria-hidden />기록 저장 {enabled ? '켜짐' : '꺼짐'}
       </button>}
       {canDeleteAll && deleteButton('all')}

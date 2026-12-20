@@ -153,6 +153,19 @@
 
 .moru-panel .moru-google { height: 44px; border-radius: 11px; gap: 10px; font-size: 14px; box-shadow: none }
 .moru-google svg { width: 18px; height: 18px }
+.moru-demo-start { display: grid; gap: 9px }
+.moru-demo-start button, .moru-account .moru-demo-exit, .moru-demo-tag, .moru-demo-preview {
+  background: var(--moru-tint); color: var(--moru-link); border-color: transparent;
+}
+.moru-demo-start button { height: 44px; border-radius: 11px; gap: 9px; font-size: 14px; box-shadow: none }
+.moru-demo-start button:hover, .moru-account .moru-demo-exit:hover { border-color: var(--moru-focus) }
+.moru-demo-start p { font-size: 13px; line-height: 1.6 }
+.moru-demo-tag { border-radius: 8px; padding: 4px 8px; font-size: 12px; font-weight: 600 }
+.moru-demo-preview { display: grid; gap: 6px; padding: 15px; border-radius: 14px }
+.moru-demo-preview h3 { display: flex; align-items: center; gap: 6px; font-size: 13px }
+.moru-demo-preview strong { color: var(--popover-foreground); font-weight: 600 }
+.moru-demo-preview p { color: var(--moru-detail); font-size: 13px }
+.moru-demo-preview a { justify-self: start; padding-block: 3px; font-size: 13px }
 .moru-privacy { color:var(--moru-detail); font-size:13px; line-height:1.65; word-break:keep-all; overflow-wrap:anywhere }
 .moru-privacy-row { display:flex; justify-content:space-between; align-items:center; gap:8px }
 .moru-privacy-row .moru-choice { cursor:pointer; color:var(--popover-foreground) }

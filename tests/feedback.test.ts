@@ -49,6 +49,26 @@ test('발급한 답변만 평가할 수 있고 기록 저장과 무관하게 공
   assert.equal(saved.length,3)
 })
 
+test('심사용 체험도 같은 공지를 검색하지만 회원 기록, 평가, 질문 집계는 남기지 않는다', async () => {
+  const writes: string[] = []
+  const chat = createChatRoute(() => fixture, null, undefined, {
+    remember: async () => { writes.push('history'); return true },
+    feedback: {offer: () => { writes.push('feedback'); return 'id' }},
+    countQuestion: async () => { writes.push('count') },
+  })
+  let body = ''
+  const res = {writeHead:()=>{},end:(text:string)=>{body=text}}
+  for (const demo of [true, false]) {
+    const req = post({question:'기숙사',demo})
+    Object.assign((req as {headers:object}).headers, {authorization:'test'})
+    await chat(req, res as never)
+    const result = JSON.parse(body)
+    assert.equal(result.sources[0].url,fixture.docs[0].url)
+    assert.equal(result.feedbackId,demo ? undefined : 'id')
+    assert.deepEqual(writes,demo ? [] : ['feedback','history','count'])
+  }
+})
+
 test('정상 답변만 주제로 집계하고 해당 질문을 직접 공유한 경우에만 의견에 포함한다', async () => {
   const topics:string[] = []
   const votes:unknown[] = []

@@ -191,12 +191,14 @@ export function createChatRoute(corpusPath: string | (() => Corpus), embed: Embe
       if (body.length > 32 * 1024) return reply({ error: questionLimitMessage }, 413)
     }
     let input: unknown
+    let demo = false
     let campus: Campus = ''
     let group: Group = ''
     let cohort: number | null = null
     let previous: PreviousTurn | undefined
     try {
       const parsed = JSON.parse(body)
+      demo = parsed?.demo === true
       input = parsed?.question
       if (campuses.includes(parsed?.campus)) campus = parsed.campus
       if (groups.includes(parsed?.group)) group = parsed.group
@@ -216,8 +218,11 @@ export function createChatRoute(corpusPath: string | (() => Corpus), embed: Embe
     const controller = new AbortController()
     res.once?.('close', () => controller.abort())
     const result = await chat(question, previous, controller.signal, group, cohort, campus)
-    if (!res.destroyed && !result.crisis && feedback) result.feedbackId = feedback.offer(result, question)
-    if (!res.destroyed && !result.crisis && req.headers.authorization && remember) {
+    // 체험도 같은 자료를 검색하되, 통계와 회원 기록에는 남기지 않는다.
+    if (res.destroyed) return
+    if (demo) return reply(result)
+    if (!result.crisis && feedback) result.feedbackId = feedback.offer(result, question)
+    if (!result.crisis && req.headers.authorization && remember) {
       // History is optional. A failed write must not hide the answer.
       const stored = await remember(req, question, summary(result)).catch(() => false)
       if (!stored) result.historyFailed = true

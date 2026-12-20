@@ -45,7 +45,8 @@ function waitForReadingBeat(ms: number, signal: AbortSignal) {
   })
 }
 
-const adapterFor = (campus: Campus, group: Group, cohort: number | null, historyToken?: string): ChatModelAdapter => ({
+const adapterFor = (campus: Campus, group: Group, cohort: number | null, historyToken?: string,
+  recordDemo?: (question:string, answer:string) => void): ChatModelAdapter => ({
   async run({ messages, abortSignal }) {
     const question = messages.at(-1)?.content.map(p => (p.type === 'text' ? p.text : '')).join(' ').trim() ?? ''
     const last = messages.at(-2)
@@ -59,8 +60,9 @@ const adapterFor = (campus: Campus, group: Group, cohort: number | null, history
     let reply: ChatReply | null = null
     try {
       const headers = new Headers({ 'Content-Type': 'application/json' })
-      if (historyToken) headers.set('Authorization', 'Bearer ' + historyToken)
-      const res = await fetch('/api/chat', { method: 'POST', headers, body: JSON.stringify({ question, previous, group, cohort, campus }), signal: abortSignal })
+      if (historyToken && !recordDemo) headers.set('Authorization', 'Bearer ' + historyToken)
+      const body = JSON.stringify({question, previous, group, cohort, campus, demo: recordDemo ? true : undefined})
+      const res = await fetch('/api/chat', {method:'POST', headers, body, signal:abortSignal})
       if (res.ok) reply = await res.json()
     } catch (error) {
       if (abortSignal.aborted) throw error
@@ -72,7 +74,9 @@ const adapterFor = (campus: Campus, group: Group, cohort: number | null, history
       const remaining = (reply.sources.length ? 400 : 320) - elapsed
       if (remaining > 0) await waitForReadingBeat(remaining, abortSignal)
     }
-    return { content: [{ type: 'text', text: reply ? summary(reply) : failedSummary }], metadata: { custom: { reply, animate, question, group: questionGroup(question) } } }
+    const text = reply ? summary(reply) : failedSummary
+    if (reply && !reply.crisis && !abortSignal.aborted) recordDemo?.(question, text)
+    return { content: [{ type: 'text', text }], metadata: { custom: { reply, animate, question, group: questionGroup(question) } } }
   },
 })
 
@@ -81,12 +85,14 @@ export function App() {
 }
 
 function Chat() {
-  const { user, historyToken, thread } = useChatAccount()
-  return <Conversation key={thread} campus={user?.campus ?? ''} group={user?.group ?? ''} cohort={user?.cohort ?? null} historyToken={historyToken} />
+  const {thread} = useChatAccount()
+  return <Conversation key={thread} />
 }
 
-function Conversation({campus, group, cohort, historyToken}: {campus: Campus; group: Group; cohort: number | null; historyToken?: string}) {
-  const adapter = useMemo(() => adapterFor(campus, group, cohort, historyToken), [campus, group, cohort, historyToken])
+function Conversation() {
+  const {user, historyToken, recordDemo} = useChatAccount()
+  const {campus = '', group = '', cohort = null} = user ?? {}
+  const adapter = useMemo(() => adapterFor(campus, group, cohort, historyToken, recordDemo), [campus, group, cohort, historyToken, recordDemo])
   const runtime = useLocalRuntime(adapter)
   return (
     <MotionConfig reducedMotion="user">
@@ -95,7 +101,7 @@ function Conversation({campus, group, cohort, historyToken}: {campus: Campus; gr
           <AccountMenu />
           <ThreadPrimitive.Viewport turnAnchor="top" autoScroll={false} className="moru-viewport relative flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-y-contain [overflow-anchor:none]">
             <main className="moru-center mx-auto flex w-full max-w-2xl flex-1 flex-col gap-6 px-4 py-6">
-              <AuiIf condition={s => s.thread.isEmpty}><Welcome /></AuiIf>
+              <AuiIf condition={s => s.thread.isEmpty}><Welcome demo={!!recordDemo} /></AuiIf>
               <AuiIf condition={s => !s.thread.isEmpty}><h1 className="sr-only">모루와의 대화</h1></AuiIf>
               <ThreadPrimitive.Messages>
                 {({ message }) => message.role === 'user'
@@ -148,11 +154,13 @@ const IntroLink = () => (
   </a>
 )
 
-const Welcome = () => (
+const Welcome = ({demo}: {demo:boolean}) => (
   <div className="my-auto flex flex-col items-center gap-4 text-center">
     <MoruOrb size={72} animated />
     <h1 className="text-2xl font-bold tracking-tight"><AuroraText colors={welcomeColors}>어디에 물어봐야 할까요?</AuroraText></h1>
-    <p className="text-sm text-muted-foreground">중부대학교 공지와 문의처를 찾아드려요.</p>
+    <p className="text-sm text-muted-foreground [word-break:keep-all]">{demo
+      ? '‘기숙사’를 누른 뒤 공지에서 ‘변경되면 알려줘’를 선택해 보세요.'
+      : '중부대학교 공지와 문의처를 찾아드려요.'}</p>
     <Chips items={CHIPS} />
     <IntroLink />
   </div>
@@ -216,7 +224,8 @@ const answerTime = new Intl.DateTimeFormat('ko-KR', {
 
 function AnswerActions({reply,question}: {reply?: ChatReply | null; question:string}) {
   const createdAt = useAuiState(s => s.message.createdAt)
-  const feedbackId = reply?.crisis ? undefined : reply?.feedbackId
+  const {recordDemo} = useChatAccount()
+  const feedbackId = reply?.crisis || recordDemo ? undefined : reply?.feedbackId
   return (
     <ActionBarPrimitive.Root className="-ml-2 flex flex-wrap items-center gap-1.5 text-muted-foreground">
       <CopyButton answer value={reply ? summary(reply) : failedSummary} />
