@@ -130,8 +130,18 @@ const welcomeColors = [
   'light-dark(#0070f3, #7195ff)', 'light-dark(#008ec7, #5adeff)',
 ]
 
+const onboardingUrl = (() => {
+  const configured = import.meta.env.VITE_ONBOARDING_URL?.trim()
+  if (import.meta.env.DEV) return configured || 'http://127.0.0.1:5173/'
+  const fallback = 'https://moru-onboarding.vercel.app/'
+  if (!configured || !URL.canParse(configured)) return fallback
+  const url = new URL(configured)
+  const local = /^(?:127\.|0\.0\.0\.0$|\[::1\]$)|(?:^|\.)localhost\.?$/.test(url.hostname)
+  return url.protocol === 'https:' && !local ? url.href : fallback
+})()
+
 const IntroLink = () => (
-  <a className="moru-intro" href={import.meta.env.VITE_ONBOARDING_URL?.trim() || 'http://127.0.0.1:5173/'}
+  <a className="moru-intro" href={onboardingUrl}
     target="_blank" rel="noopener noreferrer" aria-label="모루 소개 (새 탭)">
     모루 소개 <ArrowUpRight size={14} aria-hidden />
   </a>

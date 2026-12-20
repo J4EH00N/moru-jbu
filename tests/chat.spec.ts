@@ -9,7 +9,7 @@ test('모루 소개 링크는 넓은 화면의 오른쪽, 모바일 첫 화면�
   await page.goto('/')
   const link = page.getByRole('link', {name:'모루 소개 (새 탭)'})
   await expect(link).toHaveCount(1)
-  await expect(link).toHaveAttribute('href', /^https?:\/\//)
+  await expect(link).toHaveAttribute('href', /^https:\/\//)
   await expect(link).toHaveAttribute('target', '_blank')
   await expect(link).toBeInViewport()
   const above = isMobile ? page.getByRole('button', {name:'기숙사', exact:true})

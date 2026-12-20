@@ -4,8 +4,7 @@ from pathlib import Path
 
 out = Path('_workspace/moru-search.zip')
 out.parent.mkdir(exist_ok=True)
-env = {**os.environ, 'VITE_ONBOARDING_URL':'https://moru-onboarding.vercel.app'}
-subprocess.run(['npm.cmd' if os.name=='nt' else 'npm','run','build'], env=env, check=True)
+subprocess.run(['npm.cmd' if os.name=='nt' else 'npm','run','build'], check=True)
 corpus = json.loads(Path('server/chat/corpus.json').read_text(encoding='utf8'))
 assert corpus['docs']
 for doc in corpus['docs']:
