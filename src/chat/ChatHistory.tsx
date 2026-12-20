@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useAuiState } from '@assistant-ui/react'
-import { ChevronDown, MessageSquare, Search, Settings2, Trash2 } from 'lucide-react'
+import { ArrowUpRight, Phone, ChevronDown, MessageSquare, Search, Settings2, Trash2 } from 'lucide-react'
 import type { HistoryItem } from './alerts.ts'
 import './history.css'
 
@@ -15,6 +15,34 @@ type HistoryProps = {
 const dateLabel = new Intl.DateTimeFormat('ko-KR', {
   timeZone: 'Asia/Seoul', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit',
 })
+
+// 기존 기록은 summary()가 만든 텍스트다. 저장 형식과 검색 대상은 유지한다.
+function HistoryAnswer({answer}: {answer:string}) {
+  const lines: string[] = []
+  const sources = []
+  const contacts = []
+  for (const [index,line] of answer.split(/\r?\n/).entries()) {
+    const source = line.match(/^(?:(.+) )?(https:\/\/www\.joongbu\.ac\.kr\/\S+)$/)
+    const contact = line.match(/^(.+?) (0\d{1,2}-\d{3,4}-\d{4})$/)
+    if (source) {
+      const [,title,url] = source
+      const label = !title ? '원문 보기' : answer.includes('「'+title+'」') ? '공지 원문 보기' : title
+      sources.push(<a key={index} href={url} target="_blank" rel="noreferrer" title={title}>
+        <span>{label}</span><ArrowUpRight size={15} aria-hidden />
+      </a>)
+    } else if (contact) {
+      const [,name,number] = contact
+      contacts.push(<a key={index} href={'tel:'+number}>
+        <Phone size={15} aria-hidden /><span>{name}<strong>{number}</strong></span>
+      </a>)
+    } else lines.push(line)
+  }
+  return <div className="moru-record-body">
+    {lines.length > 0 && <p>{lines.join('\n')}</p>}
+    {sources.length > 0 && <div className="moru-record-links">{sources}</div>}
+    {contacts.length > 0 && <div className="moru-record-phones">{contacts}</div>}
+  </div>
+}
 
 export function ChatHistory({token, visible, enabled, settings, remove}: HistoryProps) {
   const saving = useAuiState(s => enabled && s.thread.isRunning)
@@ -101,8 +129,7 @@ export function ChatHistory({token, visible, enabled, settings, remove}: History
             <ChevronDown size={14} aria-hidden />
             <time dateTime={new Date(item.created).toISOString()}>{dateLabel.format(item.created)}</time>
           </summary>
-          <p>{item.answer.split(/(https:\/\/www\.joongbu\.ac\.kr\/\S+)/g).map((part,i) => i%2
-            ? <a key={i} className="moru-link" href={part} target="_blank" rel="noreferrer">원문 보기</a> : part)}</p>
+          <HistoryAnswer answer={item.answer} />
           {deleteButton(item.id)}
         </details>)}
     </div>

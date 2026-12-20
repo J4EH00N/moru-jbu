@@ -241,7 +241,7 @@
   .moru-skeleton { animation: moru-wait 1s ease-in-out infinite alternate }
   .moru-done path { stroke-dasharray: 26; animation: moru-draw 280ms ease-out }
   .moru-count > span { animation: moru-roll 180ms ease-out }
-  .moru-record[open] > p { animation: moru-unfold 160ms ease-out }
+  .moru-record[open] > .moru-record-body { animation: moru-unfold 160ms ease-out }
   .moru-form input:user-invalid { animation: moru-invalid 220ms ease-out }
   .moru-feedback-actions button[aria-busy=true]::after { animation: spin 800ms linear infinite }
   @keyframes moru-wait { to { opacity: .45 } }

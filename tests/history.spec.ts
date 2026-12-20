@@ -288,3 +288,26 @@ test('저장 꺼짐 상태에서 이전 기록을 읽어도 새 질문에는 인
   await page.getByRole('button', {name:'기록 저장 꺼짐'}).click()
   await expect(page.getByRole('dialog', {name:'내 프로필'})).toBeVisible()
 })
+
+test('기존 통학버스 기록에서 답변과 원문 두 건, 전화번호를 구분한다', async ({page,isMobile}) => {
+  const title = '2026학년도 1학기 고양창의캠퍼스 통학버스 운영 안내'
+  const url = 'https://www.joongbu.ac.kr/board.es?mid=a10504010000&bid=0023&act=view&list_no=330381'
+  const answer = [
+    `「${title}」에는 등교와 하교 시간표가 나뉘어 있어요. 아래 공지의 ‘등·하교 노선 시간표’에서 이용할 노선의 출발 시간과 타는 곳을 확인해 주세요.`,
+    `${title} ${url}`,
+    '스쿨버스 · 고양창의캠퍼스안내 · 학교소개 https://www.joongbu.ac.kr/menu.es?mid=a10107020000',
+    '학생통학버스 복지시설 031-8075-1094',
+  ].join('\n')
+  await page.emulateMedia({colorScheme:isMobile?'light':'dark'})
+  await mockAccount(page)
+  await page.route('**/api/alerts/history',route=>route.fulfill({json:[{id:7,created:Date.now(),question:'통학버스',answer}]}))
+  await submitLogin(page)
+  if (isMobile) await page.getByRole('button',{name:'대화 기록'}).click()
+  const record = page.locator('.moru-record')
+  await record.locator('summary').click()
+  await expect(record.getByRole('link',{name:'공지 원문 보기'})).toHaveAttribute('href',url)
+  await expect(record.getByRole('link',{name:/스쿨버스/})).toBeVisible()
+  await expect(record.getByRole('link',{name:/031-8075-1094/})).toHaveAttribute('href','tel:031-8075-1094')
+  expect((await record.innerText()).split(title)).toHaveLength(2)
+  expect(await record.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+})

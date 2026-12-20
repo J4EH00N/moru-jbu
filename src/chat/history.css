@@ -81,7 +81,19 @@
 .moru-record:not([open]) strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 .moru-record summary time { grid-column: 2 / -1; font-size: 12px }
 .moru-record[open] summary svg:last-of-type { transform: rotate(180deg) }
-.moru-record p { white-space: pre-wrap; font-size: 13px; line-height: 1.65; padding: 0 13px 8px }
+.moru-record[open] summary strong { font-size: 15px; font-weight: 650 }
+.moru-record-body { padding: 2px 14px 8px; word-break: keep-all; line-height: 1.55 }
+.moru-record-body p { color: var(--foreground); white-space: pre-wrap; line-height: 1.75; padding-bottom: 12px }
+.moru-record-body > div { border-top: 1px solid var(--moru-line); padding-block: 6px }
+.moru-record-body a { display: flex; align-items: center; gap: 8px; min-height: 36px; padding-block: 5px; font-size: 13px }
+.moru-record-body a:hover span { text-decoration: underline; text-underline-offset: 3px }
+.moru-record-body svg { flex-shrink: 0 }
+.moru-record-links a { color: var(--moru-link); justify-content: space-between }
+.moru-record-phones a { color: var(--moru-detail) }
+.moru-record-phones strong { display: block; font-size: 15px; color: var(--foreground); font-weight: 600 }
+@media (pointer: coarse) {
+  .moru-record-body a { min-height: 44px }
+}
 .moru-record .moru-history-actions { justify-content: flex-end; padding: 0 12px 6px }
 .moru-history-tools, .moru-history-actions, .moru-history-tools button {
   display: flex;
