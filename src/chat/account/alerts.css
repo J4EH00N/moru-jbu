@@ -129,8 +129,7 @@
 .moru-history-choice .moru-choice { cursor: pointer }
 .moru-history-choice p { margin: 4px 0 0 26px; font-size: 12px }
 .moru-history-choice input { flex-shrink: 0 }
-.moru-later { align-self: center; padding: 2px 12px; color: var(--moru-detail) }
-.moru-recommend a:hover, .moru-later:hover { text-decoration: underline }
+.moru-recommend a:hover { text-decoration: underline }
 .moru-recommend + .moru-recommend { margin-top: -7px }
 @media (max-width: 550px) {
   .moru-account { padding-inline: 10px; gap: 2px; font-size: 13px }

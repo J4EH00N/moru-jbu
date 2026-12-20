@@ -45,9 +45,10 @@ test('로컬 Supabase에서 구독자별 후속 공지, 중복 방지와 읽음 
       assert.equal(verified.data.session?.user.id,data.user.id)
     }
     const [a,b] = users
-    const profile = {action:'profile', major:'', grade:'3', group:'재학생', cohort:2024}
+    const profile = {action:'profile', campus:'고양창의캠퍼스', major:'', grade:'3', group:'재학생', cohort:2024}
     for (const grade of ['5','6']) await assert.rejects(store.change(a,{...profile,grade}))
     assert.equal(await store.remember(a,'동의 전','답변'), false)
+    await assert.rejects(store.change(a,{...profile,campus:''}))
     const personal = {...profile, interests:['기숙사','장학금'], campus:'고양창의캠퍼스', historyEnabled:true}
     await assert.rejects(store.change(a,{...personal,interests:['기숙사','잘못된 값']}))
     await assert.rejects(store.change(a,{...personal,campus:'잘못된 캠퍼스'}))

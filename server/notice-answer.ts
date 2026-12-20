@@ -30,7 +30,7 @@ const fields = [
 
 // 표에서 열 이름과 행 구조가 모두 확인될 때만 학생 구분별 날짜를 읽는다.
 export function dormSchedule(lines: string[], question: string) {
-  const header = lines.findIndex((l, i) => l === '신청기간' && lines[i + 1] === '합격자발표')
+  const header = lines.findIndex((l, i) => l.replace(/\s/g, '') === '신청기간' && lines[i + 1]?.replace(/\s/g, '') === '합격자발표')
   if (header < 0) return
   const groups = new Map<string, string[]>()
   for (let i = header + 2; i < lines.length && !section.test(lines[i]); i++) {
@@ -98,7 +98,7 @@ function details(lines: string[], question: string) {
     if (kind < 0) continue
     let value = parts?.[3]?.trim()
     if (!value && /(?:기간|일정|일시|대상|방법|장소|일자)$/.test(key) && !section.test(lines[i + 1] ?? '')) value = lines[i + 1]
-    if (!value || value.length > 116 || value.length < 4 || /아래|다음과|붙임|첨부|^https?:|로 구성|^<|^반환기준일|^구분|☎|8075-|미리보기/.test(value)) continue
+    if (!value || value.length > 116 || value.length < 4 || /아래|다음과|붙임|첨부|^https?:|로 구성|^<|^반환기준일|^구분|☎|(?:8075|750)-|미리보기/.test(value)) continue
     if (fields[kind].date && !/\d{1,2}\s*(?:[.\/월일시:]|-)\s*\d|상시/.test(value)) continue
     if (!fields[kind].date && /^(구\s*분|비\s*고|신청기간|일정|신청대상)$/.test(value)) continue
     const score = (fields[kind].want.test(question) ? 10 : 0) +
@@ -113,13 +113,13 @@ function details(lines: string[], question: string) {
 }
 
 // 혼동을 막기 위해 다른 모집 회차나 다른 공지에서 빈 항목을 보충하지 않는다.
-export function noticeAnswer(question: string, doc: Doc, source: Source) {
+export function noticeAnswer(question: string, doc: Doc, source: Source, chung = false) {
   const lines = doc.text.split('\n').map(cleanLine).filter(Boolean)
   const heading = '「' + [...new Set(source.title.split(' · '))].join(' · ') + '」'
   if (/전화|연락처|문의처/.test(question)) {
     return source.ask.length
       ? heading + '에 적힌 문의처는 ' + source.ask.map(a => a.text).join(', ') + '입니다.'
-      : heading + '에서 고양창의캠퍼스의 문의 번호를 확인하지 못했어요. 아래 원문을 확인해 주세요.'
+      : heading + '에서 문의 번호를 확인하지 못했어요. 아래 원문을 확인해 주세요.'
   }
   if (/생활관/.test(doc.title) && /관생모집/.test(doc.title)) {
     const schedule = dormSchedule(lines, question)
@@ -137,9 +137,9 @@ export function noticeAnswer(question: string, doc: Doc, source: Source) {
   if (/통학버스|스쿨버스/.test(doc.title) && lines.some(l => /노선 시간표/.test(l)))
     return heading + '에는 등교와 하교 시간표가 나뉘어 있어요. 아래 공지의 ‘등·하교 노선 시간표’에서 이용할 노선의 출발 시간과 타는 곳을 확인해 주세요.'
   if (/증명서발급/.test(doc.title)) {
-    const office = lines.find(l => l.startsWith('고양캠퍼스'))
+    const office = lines.find(l => chung ? /^충청(국제)?캠퍼스/.test(l) : /^고양(창의)?캠퍼스/.test(l))
     const certificate = lines.find(l => l.includes(' : ') && question.includes(l.split(' : ')[0]))
-    if (office) return [heading + '에 나온 고양캠퍼스 발급 창구예요.', office, certificate].filter(Boolean).join('\n')
+    if (office) return [heading + '에 나온 발급 창구예요.', office, certificate].filter(Boolean).join('\n')
   }
   if (/^졸업 ·/.test(doc.title)) {
     const requirements = lines.find(l => l.startsWith('졸업사정은'))
@@ -155,7 +155,7 @@ export function noticeAnswer(question: string, doc: Doc, source: Source) {
   if (/첨부파일|다운로드|\.pdf|\.hwp/i.test(doc.text) && !lines.some(l => l.length > 15 && !/\.(pdf|hwp|doc|zip|xlsx)|다운로드/i.test(l)))
     return heading + ' 본문에는 세부 내용이 없어요. 아래 원문에서 첨부파일을 확인해 주세요.'
   const sentence = lines.find(l => l.length >= 12 && l.length <= 135 && /(?:니다|세요|한다|있음|바람)[.!]?$/.test(l)
-    && /신청|제출|지원|모집|운영|선발|참여|발표|확인|대상|필요|접수|변경|심사|이용|교육|등록/.test(l) && !/감사|수고|축하|아래|다음과|8075-|https?:|다운로드|미리보기/.test(l))
+    && /신청|제출|지원|모집|운영|선발|참여|발표|확인|대상|필요|접수|변경|심사|이용|교육|등록/.test(l) && !/감사|수고|축하|아래|다음과|(?:8075|750)-|https?:|다운로드|미리보기/.test(l))
   return sentence ? heading + '에 이렇게 안내돼 있어요.\n“' + sentence + '”'
     : heading + '에서 세부 내용을 정확히 확인하기 어려워요. 아래 원문을 확인해 주세요.'
 }

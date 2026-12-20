@@ -41,7 +41,10 @@ test('학교 Google 첫 로그인 후 학번과 전공을 선택하고 내 프�
   await submitLogin(page)
   const dialog=page.getByRole('dialog')
   await expect(dialog.getByRole('heading',{name:'내 학교 정보'})).toBeVisible()
-  await expect(dialog.getByRole('button',{name:'나중에 입력할게요'})).toBeVisible()
+  const campus = dialog.locator('[name=campus]')
+  await dialog.getByRole('button',{name:'저장하고 계속'}).click()
+  await expect(campus).toBeFocused()
+  await campus.selectOption('충청국제캠퍼스')
   await dialog.locator('[name=cohort]').selectOption('2024')
   await dialog.locator('[name=major]').fill('정보보호학전공')
   await dialog.getByRole('button',{name:'저장하고 계속'}).click()
@@ -50,8 +53,15 @@ test('학교 Google 첫 로그인 후 학번과 전공을 선택하고 내 프�
   await page.getByRole('button',{name:'내 프로필'}).click()
   // 이전 패널에서 뒤늦게 도착한 close 이벤트가 새 화면을 덮으면 안 된다.
   await dialog.dispatchEvent('close')
+  await expect(campus).toHaveValue('충청국제캠퍼스')
   await expect(dialog.locator('[name=cohort]')).toHaveValue('2024')
   await expect(dialog.locator('[name=major]')).toHaveValue('정보보호학전공')
+  await dialog.getByRole('button',{name:'닫기'}).click()
+  await expect(dialog).toBeHidden()
+  const request = page.waitForRequest('**/api/chat')
+  await page.getByRole('button',{name:'기숙사',exact:true}).click()
+  expect((await request).postDataJSON().campus).toBe('충청국제캠퍼스')
+  await expect(page.getByRole('link',{name:'전화 걸기'}).first()).toHaveAttribute('href','tel:041-750-6461')
 })
 
 test('로그인 없이 이용하면 작성 중인 질문을 유지하고 인증 요청을 보내지 않는다',async ({page})=>{

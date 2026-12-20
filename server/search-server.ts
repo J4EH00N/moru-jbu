@@ -10,12 +10,7 @@ const packaged = resolve('server/chat/corpus.json')
 const dataDir = process.env.WEBSITE_SITE_NAME ? '/home/data/moru' : process.env.MORU_DATA_DIR
 if (dataDir) mkdirSync(dataDir, {recursive:true})
 const file = dataDir ? resolve(dataDir, 'corpus.json') : packaged
-const seed = corpusReader(packaged)()
-const snapshot = corpusReader(file)
-const read = () => {
-  const saved = snapshot()
-  return saved.docs.length && saved.builtAt >= seed.builtAt ? saved : seed
-}
+const read = corpusReader(file, dataDir ? corpusReader(packaged)() : undefined)
 if (!read().docs.length) throw Error('Missing school notices')
 const env = Object.fromEntries(Object.entries(process.env).filter(
   (pair): pair is [string, string] => pair[0].startsWith('MORU_') && !!pair[1]

@@ -19,6 +19,22 @@ const base: Doc = {
   text: '신청기간\n합격자발표\n재학생\n2026.11.30.(월)\n~\n2027.02.04.(목)\n17시 이전\n편입생\n추후 일정 공지'
 }
 
+test('같은 날 저장한 수정 공지와 새 배포의 캠퍼스 공지를 함께 읽는다', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'moru-seed-'))
+  try {
+    const file = join(dir, 'corpus.json')
+    const seed = {builtAt:base.date, docs:[base, {...base,url:base.url+'1',title:'충청국제캠퍼스 생활관'}]}
+    const read = corpusReader(file, seed)
+    assert.equal(read(),seed)
+    writeFileSync(file,JSON.stringify({builtAt:base.date,docs:[{...base,title:'고양창의캠퍼스 생활관 일정 변경'}]}))
+    const merged = read()
+    assert.deepEqual(merged.docs.map(doc=>doc.title),['고양창의캠퍼스 생활관 일정 변경','충청국제캠퍼스 생활관'])
+    assert.equal(read(),merged)
+  } finally {
+    rmSync(dir,{recursive:true,force:true})
+  }
+})
+
 test('학년 범위와 학번 범위는 양 끝을 포함하고 전공 표기 차이를 허용한다', () => {
   const profile = {...emptyProfile,grade:'3',cohort:2024,major:'정보보호학전공'}
   const doc = {...base,title:'정보보호학과 2~3학년 23~24학번',text:''}
@@ -95,9 +111,26 @@ test('학생 구분별 마감일을 읽고 미정인 편입생에게는 재학�
   assert.equal(deadlineOf({...base, text:'신청 마감일 2027.02.30'}, ''), '')
 })
 
+test('캠퍼스별 생활관 신청 기간과 전화번호를 구분하고 질문에서 지정한 캠퍼스를 우선한다', async () => {
+  const chung = {...base, url:base.url+'1', title:base.title.replace('고양창의','충청국제'),
+    text:'신 청 기 간\n합 격 자 발 표\n재학생\n2026.11.30.(월)\n~\n2027.02.04.(목)\n17시 이전\n학생생활관 FAX 041)750-6475\n금산군청 041)750-2785\n행정실 041)750-6461'}
+  const chat = createChat({builtAt:base.date,docs:[base,chung]})
+  const result = await chat('기숙사', undefined, undefined, '재학생', null, '충청국제캠퍼스')
+  assert.deepEqual(result.sources.map(s=>s.url),[chung.url])
+  assert.deepEqual(result.sources[0].ask.map(a=>a.dial),['041-750-6461'])
+  assert.match(result.answer ?? '',/2027\.02\.04/)
+  assert.equal(deadlineOf(chung,'재학생'),'2027-02-04')
+  assert.equal(result.fallback.dial,'041-750-6500')
+  const other = await chat('고양 기숙사',undefined,undefined,'',null,'충청국제캠퍼스')
+  assert.deepEqual(other.sources.map(s=>s.url),[base.url])
+  const list = recommend([base,chung],{...emptyProfile,campus:'충청국제캠퍼스'},new Set(),Date.parse('2026-12-18'))
+  assert.deepEqual(list.map(item=>item.url),[chung.url])
+})
+
 test('같은 학기의 생활관 편입생 후속 공지만 연결한다', () => {
   const next = {...base, url:base.url+'1', title:'2027학년도 1학기 고양 생활관 편입생 신청 일정', text:'신청기간 2027.01.12 ~ 2027.01.22'}
   assert.ok(follows(base, next,'편입생'))
+  assert.equal(follows(base,{...next,title:next.title.replace('고양','충청')},'편입생'),false)
   assert.equal(deadlineOf(next,'편입생'),'2027-01-22')
   for (const title of ['2027년 1학기 기숙사 재학생 신청 일정', '2027년 1학기 편입생 장학금 신청 일정',
     '2027년 2학기 생활관 편입생 신청 일정', '2027년 1학기 생활관 편입생 환불 신청 일정']) {

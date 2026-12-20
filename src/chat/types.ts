@@ -34,7 +34,7 @@ export type TopicData = {
 // vectors: chunk(text) 조각마다 e5 벡터(Float32, base64). npm run embed가 붙인다.
 export type Doc = { url: string; title: string; date: string; dept?: string; board?: string; fetchedAt: string; text: string; poster?: string; listTitle?: string; vectors?: string[] }
 export type Corpus = { builtAt: string; docs: Doc[] }
-// ask: 공지 본문에서 고양 번호(031-8075)가 적힌 줄. dial은 그 줄의 첫 고양 번호다.
+// ask: 공지 본문에서 캠퍼스별 문의 번호가 적힌 줄과 통화할 번호.
 export type Ask = { text: string; dial: string }
 export type Source = { url: string; title: string; date: string; board?: string; excerpt: string; ask: Ask[] }
 

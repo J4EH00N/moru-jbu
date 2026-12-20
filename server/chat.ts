@@ -2,7 +2,7 @@
 import { summary } from '../src/chat/summary.ts'
 import { MAX_QUESTION_LENGTH, questionLength, questionLimitMessage } from '../src/chat/search/question.ts'
 import { corpusReader } from './corpus.ts'
-import { groups, isCohort, questionGroup, type Group } from '../src/chat/account/alerts.ts'
+import { campusOf, campuses, type Campus, groups, isCohort, questionGroup, type Group } from '../src/chat/account/alerts.ts'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import contactList from '../src/chat/data/contacts.json' with { type: 'json' }
 import topicData from '../src/chat/data/topics.json' with { type: 'json' }
@@ -17,7 +17,8 @@ import { createGuidance, guides } from './guides.ts'
 
 const contacts = contactList as Contact[]
 const data = topicData as TopicData
-const pick = (ids: string[]) => ids.flatMap(id => contacts.filter(c => c.id === id))
+const pick = (ids: string[], chung: boolean) => ids.flatMap(id =>
+  contacts.filter(c => c.id === (chung && c.campus !== 'national' ? 'chung-' + id : id)))
 const topicText = (t: Topic) => `${t.label}. ${t.description}. ${t.keywords.join(', ')}`
 const decode = (s: string) => {
   const b = Buffer.from(s, 'base64')
@@ -27,20 +28,24 @@ const decode = (s: string) => {
 // embed가 없으면(단위 테스트) 키워드와 글자 조각 검색만 쓴다.
 export function createChat(corpus: Corpus, embed?: Embed, model?: LocalModel) {
   const documents = new Map(corpus.docs.map(doc => [doc.url, doc]))
-  const index = buildIndex(corpus.docs)
-  const guide = createGuidance(index, data.topics)
+  const shared = buildIndex(corpus.docs)
+  const scopes = (['', ...campuses] as const).map(campus => {
+    const index = { ...shared, campus }
+    return { index, guide: createGuidance(index, data.topics) }
+  })
   const boards = [...new Set(corpus.docs.map(d => d.board).filter((b): b is string => !!b?.endsWith('공지')))]
   const vectors = corpus.docs.flatMap(d => (d.vectors ?? []).map(decode))
   // 벡터가 조각과 하나씩 맞을 때만 하이브리드 검색을 쓴다. 벡터 없는 옛 자료 묶음은 글자 조각 검색으로 간다.
-  const aligned = vectors.length > 0 && vectors.length === index.entries.length
+  const aligned = vectors.length > 0 && vectors.length === shared.entries.length
   let topicVectors: Promise<Float32Array[]> | undefined
-  const [fallback] = pick(['main-line'])
   const creditGuide = corpus.docs.find(doc => doc.board === '학교 안내' && doc.title.includes('수강신청') && doc.text.includes('수강신청 가능학점'))
-  return async (input: string, previous?: PreviousTurn, signal?: AbortSignal, group: Group = '', cohort: number | null = null): Promise<ChatReply> => {
-    const question = input.trim()
+  return async (input: string, previous?: PreviousTurn, signal?: AbortSignal, group: Group = '', cohort: number | null = null, profileCampus: Campus = ''): Promise<ChatReply> => {
+    const requested = campusOf(input)
+    let campus = requested || profileCampus
+    const question = requested ? input.replace(/(?:고양(?:창의)?|충청(?:국제)?)(?:\s*캠퍼스)?(?:에서|의|은|는)?/, '').trim() || input.trim() : input.trim()
     const budget = model ? AbortSignal.timeout(15000) : undefined
     const modelSignal = budget && signal ? AbortSignal.any([budget, signal]) : budget
-    const m = matchQuestion(question, data, contacts)
+    const m = matchQuestion(question, data, campus === campuses[1] ? contacts.filter(c => c.campus !== 'goyang') : contacts)
     let t = m.topic
     // 직전 공지의 URL만 로컬 자료에서 찾는다. 외부 주소를 요청하지 않는다.
     const previousDoc = previous && documents.get(previous.url)
@@ -51,14 +56,16 @@ export function createChat(corpus: Corpus, embed?: Embed, model?: LocalModel) {
       ? creditAnswer(question, creditGuide, cohort) : undefined
     const shortQuestion = normalize(question).replace(/^(?:그럼|그러면|그건|그거|혹시|거기|그런데|근데)/, '')
     const contactFollow = /^(?:전화번호|연락처|문의처|번호|전화)(?:은|는|가|도|를)?좀?(?:알려줘요?|알려주세요|뭐야|뭐예요|어디야|어디예요|요)?$/.test(shortQuestion)
-    const follow = previousDoc && !m.crisis && !m.majors.length &&
+    const follow = previousDoc && (!requested || !campusOf(previousDoc.title) || requested === campusOf(previousDoc.title)) && !m.crisis && !m.majors.length &&
       (contactFollow || /^(?:언제|어디|어떻게|얼마|몇시|무슨서류|신청(?:기간|방법|대상)|마감|대상|비용|방법|준비물|필요한서류|(?:재학생|복학생|신입생|편입생|수시|정시)(?:은|는|도|의|$))/.test(shortQuestion))
       && (t.state === 'none' || (t.state === 'decided' && t.topic.id === previous?.topic) ||
         (previous?.topic === 'dorm' && /복학생/.test(question) && !/휴학|자퇴|등록금|수강|장학/.test(question)))
     if (follow) {
+      if (!requested) campus = campusOf(previousDoc.title) || campus
       const prior = data.topics.find(item => item.id === previous?.topic)
       t = prior ? { state: 'decided', topic: prior } : { state: 'none' }
     }
+    const { index, guide } = scopes.find(s => s.index.campus === campus)!
     const boardQuery = question.replace(/\s/g, '').replace(/공지(사항)?$/, '')
     const board = boards.find(b => b === boardQuery + '공지' || (b === '비교과공지' && boardQuery === '비교과프로그램'))
     const transferChange = !m.crisis && !follow && /전과/.test(question) && /승인|발표/.test(question) && /변경|바뀌|바뀐|미뤄|연기/.test(question)
@@ -115,9 +122,14 @@ export function createChat(corpus: Corpus, embed?: Embed, model?: LocalModel) {
     }
     const prompts = m.crisis || t.state === 'ambiguous' ? undefined
       : guidance?.prompts ?? boards.filter(b => b !== board)
+    const sourceCampus = sources[0] && campusOf(sources[0].title)
+    const chung = (sourceCampus || campus) === campuses[1]
+    const [fallback] = pick(['main-line'], chung)
+    const department = t.state === 'decided' && t.topic.verified ? pick(t.topic.contacts, chung) : []
     const topic: TopicReply = t.state === 'decided'
-      ? { state: 'decided', id: t.topic.id, label: t.topic.label, verified: t.topic.verified,
-          contacts: t.topic.verified ? pick(t.topic.contacts) : [], evidence: t.topic.verified ? t.topic.evidence : [], link: t.topic.link }
+      ? { state: 'decided', id: t.topic.id, label: t.topic.label, verified: department.length > 0,
+          contacts: department, evidence: chung ? department.slice(0,1).map(c => ({url:c.source, title:'충청국제캠퍼스 행정부서', checkedAt:c.checkedAt})) : t.topic.evidence,
+          link: chung ? undefined : t.topic.link }
       : t.state === 'ambiguous' ? { state: 'ambiguous', options: t.topics.map(({ id, label }) => ({ id, label })) }
       : { state: 'none' }
     // 세부 조건이 일치할 때만 순서를 바꾼다. 동점이면 검색 순위를 유지한다.
@@ -133,7 +145,7 @@ export function createChat(corpus: Corpus, embed?: Embed, model?: LocalModel) {
     const schedule = first?.poster ? '이미지로 올라온 공지예요. 자세한 내용은 아래 학교 공지 원문에서 확인해 주세요.'
       : first ? scheduleAnswer(noticeQuestion, first)
       : transferChange ? '해당 학기의 전과 승인 일정 변경 공지를 찾지 못했어요.' : undefined
-    const fallbackAnswer = credit ?? schedule ?? (first ? noticeAnswer(noticeQuestion, first, sources[0]) : null)
+    const fallbackAnswer = credit ?? schedule ?? (first ? noticeAnswer(noticeQuestion, first, sources[0], chung) : null)
     let generated: string | undefined
     const table = credit || schedule || fallbackAnswer?.includes('신청 기간이에요.')
     if (model && first && !modelSignal?.aborted && !m.crisis && !m.majors.length && !board && !fallbackAnswer?.includes('첨부파일을 확인') &&
@@ -143,7 +155,7 @@ export function createChat(corpus: Corpus, embed?: Embed, model?: LocalModel) {
       } catch { signal?.throwIfAborted() }
     }
     const answer = generated ?? fallbackAnswer
-    return { generated: !!generated, prompts, inquiry: guidance?.inquiry, crisis: m.crisis ? pick(data.crisis.contacts) : null, topic, majors: m.majors, sources, fallback, answer }
+    return { generated: !!generated, prompts, inquiry: guidance?.inquiry, crisis: m.crisis ? pick(data.crisis.contacts, chung) : null, topic, majors: m.majors, sources, fallback, answer }
   }
 }
 
@@ -169,12 +181,14 @@ export function createChatRoute(corpusPath: string | (() => Corpus), embed: Embe
       if (body.length > 32 * 1024) return reply({ error: questionLimitMessage }, 413)
     }
     let input: unknown
+    let campus: Campus = ''
     let group: Group = ''
     let cohort: number | null = null
     let previous: PreviousTurn | undefined
     try {
       const parsed = JSON.parse(body)
       input = parsed?.question
+      if (campuses.includes(parsed?.campus)) campus = parsed.campus
       if (groups.includes(parsed?.group)) group = parsed.group
       if (isCohort(parsed?.cohort)) cohort = parsed.cohort
       const p = parsed?.previous
@@ -191,7 +205,7 @@ export function createChatRoute(corpusPath: string | (() => Corpus), embed: Embe
     }
     const controller = new AbortController()
     res.once?.('close', () => controller.abort())
-    const result = await chat(question, previous, controller.signal, group, cohort)
+    const result = await chat(question, previous, controller.signal, group, cohort, campus)
     if (!res.destroyed && !result.crisis && offerFeedback) result.feedbackId = offerFeedback(result)
     if (!res.destroyed && !result.crisis && req.headers.authorization && remember) {
       // History is optional. A failed write must not hide the answer.

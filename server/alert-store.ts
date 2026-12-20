@@ -88,7 +88,7 @@ export function createAlertStore(connectionString: string) {
       where s.owner=$1 order by n.id desc limit 100`, [owner])).rows
     const recommendations = profile ? recommend(notices.values(), profile,
       new Set(subscriptions.flatMap(s => [s.url, s.latestUrl]))) : []
-    return { user: { name: email, configured: !!profile, ...(profile ?? emptyProfile) }, subscriptions, alerts, recommendations }
+    return { user: { name: email, configured: !!profile?.campus, ...(profile ?? emptyProfile) }, subscriptions, alerts, recommendations }
   }
 
   async function remember(owner: string, question: string, answer: string) {
@@ -122,7 +122,7 @@ export function createAlertStore(connectionString: string) {
       const cohort = input.cohort ?? null
       const {campus = '', interests: selected = [], historyEnabled = false} = input
       if (cohort !== null && !isCohort(cohort)) throw new BadInput()
-      if ((campus !== '' && !campuses.some(c => c === campus)) || typeof historyEnabled !== 'boolean' ||
+      if (!campuses.some(c => c === campus) || typeof historyEnabled !== 'boolean' ||
           !Array.isArray(selected) || selected.length > interests.length || !selected.every(value=>interests.includes(value))) throw new BadInput()
       if (typeof major !== 'string' || major.length > 64 || typeof grade !== 'string' ||
           (grade !== '' && !grades.includes(grade)) || !isGroup(group)) throw new BadInput()

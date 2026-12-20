@@ -20,7 +20,7 @@ test('연락처 id는 겹치지 않고 출처, 확인일, 번호 형식이 맞�
   }
 })
 
-test('고양 연락처 번호는 수집한 공식 연락처 페이지 원문에 그대로 있다', t => {
+test('각 캠퍼스 연락처는 수집한 학교 원문과 일치한다', t => {
   if (!existsSync(new URL('../server/chat/corpus.json', import.meta.url))) {
     t.skip('학교 원문 대조는 npm run crawl 후 실행')
     return
@@ -28,8 +28,10 @@ test('고양 연락처 번호는 수집한 공식 연락처 페이지 원문에 
   const corpus = JSON.parse(readFileSync(new URL('../server/chat/corpus.json', import.meta.url), 'utf8')) as Corpus
   const page = corpus.docs.find(d => d.url === CONTACT_PAGE)
   assert.ok(page, '자료 묶음에 연락처 페이지가 없다. npm run crawl을 먼저 돌린다')
-  const text = page.text.replace(/\s+/g, ' ')
-  for (const c of contacts.filter(c => c.campus === 'goyang')) assert.ok(text.includes(c.phone), `${c.id} ${c.phone}`)
+  for (const c of contacts.filter(c => c.campus !== 'national')) {
+    const source = corpus.docs.find(d => d.url === c.source)
+    assert.ok(source?.text.includes(c.phone), c.id + ' ' + c.phone)
+  }
 })
 
 test('주제 연락처는 표에 있고 최대 2개, 확인된 주제는 근거와 연락처가 있다', () => {

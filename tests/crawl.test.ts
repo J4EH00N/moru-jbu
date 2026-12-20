@@ -44,8 +44,9 @@ test('학생 이름이 실릴 수 있는 글은 건너뛴다', () => {
   assert.equal(skipTitle('2027년 1학기 국가장학금 1차 신청 안내'), false)
 })
 
-test('충청 캠퍼스만의 공지는 건너뛰고 고양이나 공통 공지는 둔다', () => {
-  assert.equal(skipTitle('[취업ㆍ창업지원센터-충청국제] 2026 취업캠프 안내'), true)
+test('두 캠퍼스 공지를 모두 수집하고 명단은 제외한다', () => {
+  assert.equal(skipTitle('[취업ㆍ창업지원센터-충청국제] 2026 취업캠프 안내'), false)
+  assert.equal(skipTitle('충청국제캠퍼스 합격자 명단'), true)
   assert.equal(skipTitle('[취업ㆍ창업지원센터-고양창의] 2026 취업캠프 안내'), false)
   assert.equal(skipTitle('고양·충청 캠퍼스 공통 안전교육 안내'), false)
 })

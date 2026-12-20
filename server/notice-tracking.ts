@@ -1,5 +1,5 @@
 import type { Doc } from '../src/chat/types.ts'
-import { groups, type Group } from '../src/chat/account/alerts.ts'
+import { campusOf, groups, type Group } from '../src/chat/account/alerts.ts'
 import { dormSchedule } from './notice-answer.ts'
 import { cleanLine } from '../src/chat/search/rank.ts'
 
@@ -22,7 +22,7 @@ export function deadlineOf(doc: Doc, group: Group) {
     const dates = new Set(schedule.split('\n').map(s => iso(s.split('~')[1] ?? '')))
     return dates.size === 1 ? [...dates][0] : ''
   }
-  if (lines.includes('합격자발표')) return ''
+  if (lines.some(line => compact(line) === '합격자발표')) return ''
   const dates = new Set<string>()
   for (const [i, line] of lines.entries()) {
     if (line === '신청/제출' && /전과/.test(doc.title)) {
@@ -43,12 +43,14 @@ const term = (s: string) => compact(s).match(/(20\d\d)(?:학?년도?|[-.])([12])
 const housing = /생활관|기숙사|수경재/
 const housingEvent = /관생모집|입사신청|입사모집|신청기간|신청일정|모집일정|신청안내/
 const words = (s: string) => s.split(/[^가-힣a-zA-Z0-9]+/).filter(w =>
-  w.length > 1 && !/^(?:20\d\d|[12]학기|안내|신청|모집|일정|변경|접수|기간|추가|연장|공지|공고|대상|고양창의캠퍼스)$/.test(w))
+  w.length > 1 && !/^(?:20\d\d|[12]학기|안내|신청|모집|일정|변경|접수|기간|추가|연장|공지|공고|대상|고양창의캠퍼스|충청국제캠퍼스)$/.test(w))
 
 // URL이 다른 후속 글은 학기, 학생 구분, 주제가 모두 맞을 때만 연결한다.
 export function follows(base: Doc, next: Doc, group: Group) {
   if (base.url === next.url || next.date < base.date || base.board !== next.board) return false
   const a = compact(base.title), b = compact(next.title)
+  const campus = campusOf(next.title)
+  if (campus && campus !== campusOf(base.title)) return false
   const from = term(a), to = term(b)
   if (from && (!to || from[1] !== to[1] || from[2] !== to[2])) return false
   if (group && !b.includes(group)) {

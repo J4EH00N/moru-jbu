@@ -1,10 +1,39 @@
-# moru | 중부대학교 고양창의캠퍼스 공지 챗봇
+<p align="center">
+  <img src="docs/moru.svg" width="100%" alt="moru · 중부대학교 공지 챗봇">
+</p>
 
-[챗봇 열기](https://moru-jbu.azurewebsites.net/) · [서비스 소개](https://moru-onboarding.vercel.app/) · [온보딩 코드](https://github.com/J4EH00N/moru-jbu-onboarding)
+<h1 align="center">기숙사 신청, 언제까지야?</h1>
 
-**“기숙사 신청 언제야?”** 학교 공지 제목에 ‘학생생활관’이라고 적혀 있어도 모루에서는 ‘기숙사’로 찾을 수 있습니다. 같은 대화에서 “편입생은?”, “문의처는?”이라고 물으면 앞서 찾은 공지에서 해당 학생의 일정과 담당 부서 전화번호를 확인합니다.
+<p align="center">
+  모루는 중부대학교 공지에서 <strong>내가 신청할 수 있는 기간과 담당 부서 전화번호</strong>를 찾아요.<br>
+  ‘기숙사’라고 물어봐도 학교가 ‘학생생활관’으로 올린 공지를 찾을 수 있어요.
+</p>
 
-로그인 없이 검색하고 학교 원문을 열 수 있습니다. 일정이 아직 나오지 않았다면 중부대학교 Google 계정으로 로그인한 뒤 **변경되면 알려줘**를 눌러 알림을 저장하세요. 변경 소식은 **내 알림**에 표시됩니다.
+<p align="center">
+  <a href="https://moru-jbu.azurewebsites.net/"><strong>챗봇 열기</strong></a> ·
+  <a href="https://moru-onboarding.vercel.app/">서비스 소개</a> ·
+  <a href="https://github.com/J4EH00N/moru-jbu-onboarding">온보딩 코드</a> ·
+  <a href="#실행하기">실행 방법</a>
+</p>
+
+---
+
+## 모루가 하는 일
+
+1. **“충청 기숙사 신청 언제야?”** 로그인 없이도 캠퍼스를 지정해 공지를 찾고 학교 원문을 열 수 있어요.
+2. **“그럼 복학생은?”** 방금 본 공지에서 복학생 신청 기간을 찾아요. “문의처는?”이라고 물으면 전화할 수 있는 번호를 보여 줘요.
+3. **“변경되면 알려줘”** 학교 Google 계정으로 로그인하고 공지를 저장하면 변경 소식을 **내 알림**에서 확인할 수 있어요.
+
+첫 로그인 때 고양창의캠퍼스와 충청국제캠퍼스 중 한 곳을 선택해요. 질문에 다른 캠퍼스를 적으면 그쪽 공지를 찾아요.
+
+## 만든 팀
+
+<p align="center">
+  중부대학교 교내 해커톤 · <strong>이 마을에서는 모두가 해커톤을 함</strong><br><br>
+  <a href="https://github.com/J4EH00N"><img src="https://github.com/J4EH00N.png?size=160" width="72" height="72" alt="J4EH00N"><br>심재훈</a>
+</p>
+
+---
 
 ## 실행하기
 

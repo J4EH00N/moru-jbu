@@ -5,7 +5,7 @@ import { AnswerFeedback } from './feedback/AnswerFeedback.tsx'
 import { CampusLinks, CampusBanner } from './campus/CampusSides.tsx'
 import { summary } from './summary.ts'
 import { MAX_QUESTION_LENGTH, questionLength, questionLimitMessage } from './search/question.ts'
-import { questionGroup, type Group } from './account/alerts.ts'
+import { questionGroup, type Campus, type Group } from './account/alerts.ts'
 import {
   ActionBarPrimitive, AssistantRuntimeProvider, AuiIf, ComposerPrimitive, MessagePrimitive,
   ThreadPrimitive, useAuiState, useLocalRuntime, type ChatModelAdapter,
@@ -44,7 +44,7 @@ function waitForReadingBeat(ms: number, signal: AbortSignal) {
   })
 }
 
-const adapterFor = (group: Group, cohort: number | null, historyToken?: string): ChatModelAdapter => ({
+const adapterFor = (campus: Campus, group: Group, cohort: number | null, historyToken?: string): ChatModelAdapter => ({
   async run({ messages, abortSignal }) {
     const question = messages.at(-1)?.content.map(p => (p.type === 'text' ? p.text : '')).join(' ').trim() ?? ''
     const last = messages.at(-2)
@@ -59,7 +59,7 @@ const adapterFor = (group: Group, cohort: number | null, historyToken?: string):
     try {
       const headers = new Headers({ 'Content-Type': 'application/json' })
       if (historyToken) headers.set('Authorization', 'Bearer ' + historyToken)
-      const res = await fetch('/api/chat', { method: 'POST', headers, body: JSON.stringify({ question, previous, group, cohort }), signal: abortSignal })
+      const res = await fetch('/api/chat', { method: 'POST', headers, body: JSON.stringify({ question, previous, group, cohort, campus }), signal: abortSignal })
       if (res.ok) reply = await res.json()
     } catch (error) {
       if (abortSignal.aborted) throw error
@@ -81,11 +81,11 @@ export function App() {
 
 function Chat() {
   const { user, historyToken, thread } = useChatAccount()
-  return <Conversation key={thread} group={user?.group ?? ''} cohort={user?.cohort ?? null} historyToken={historyToken} />
+  return <Conversation key={thread} campus={user?.campus ?? ''} group={user?.group ?? ''} cohort={user?.cohort ?? null} historyToken={historyToken} />
 }
 
-function Conversation({group, cohort, historyToken}: {group: Group; cohort: number | null; historyToken?: string}) {
-  const adapter = useMemo(() => adapterFor(group, cohort, historyToken), [group, cohort, historyToken])
+function Conversation({campus, group, cohort, historyToken}: {campus: Campus; group: Group; cohort: number | null; historyToken?: string}) {
+  const adapter = useMemo(() => adapterFor(campus, group, cohort, historyToken), [campus, group, cohort, historyToken])
   const runtime = useLocalRuntime(adapter)
   return (
     <MotionConfig reducedMotion="user">
@@ -105,7 +105,7 @@ function Conversation({group, cohort, historyToken}: {group: Group; cohort: numb
           </ThreadPrimitive.Viewport>
           <div className="campus-side">
             <CampusBanner />
-            <CampusLinks />
+            <CampusLinks campus={campus} />
             <IntroLink />
           </div>
           <div className="moru-footer bg-background">
@@ -151,7 +151,7 @@ const Welcome = () => (
   <div className="my-auto flex flex-col items-center gap-4 text-center">
     <MoruOrb size={72} animated />
     <h1 className="text-2xl font-bold tracking-tight"><AuroraText colors={welcomeColors}>어디에 물어봐야 할까요?</AuroraText></h1>
-    <p className="text-sm text-muted-foreground">고양창의캠퍼스 공지와 문의처를 찾아드려요.</p>
+    <p className="text-sm text-muted-foreground">중부대학교 공지와 문의처를 찾아드려요.</p>
     <Chips items={CHIPS} />
     <IntroLink />
   </div>
@@ -351,7 +351,7 @@ function CopyButton({ value, answer = false }: { value: string; answer?: boolean
   </span>
 }
 
-// 공지 카드. 공지 본문에 적힌 고양 번호 줄은 그대로 옮기고 그 번호로 바로 걸게 한다.
+// 공지 카드. 공지 본문에 적힌 문의 번호 줄은 그대로 옮기고 그 번호로 바로 걸게 한다.
 const Notices = ({ items, group }: { items: Source[]; group: Group }) => (
   <section aria-label="관련 공지" className="chat-notices space-y-2">
     <p className="text-sm font-semibold text-muted-foreground">관련 {items.some(s => s.board === '학교 안내') ? '자료' : '공지'} {items.length}건</p>

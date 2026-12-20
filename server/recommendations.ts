@@ -1,4 +1,4 @@
-import { groups, todayKst, type Interest, type Profile, type Recommendation } from '../src/chat/account/alerts.ts'
+import { campusOf, groups, todayKst, type Interest, type Profile, type Recommendation } from '../src/chat/account/alerts.ts'
 import type { Doc } from '../src/chat/types.ts'
 import { deadlineOf } from './notice-tracking.ts'
 
@@ -39,9 +39,8 @@ export function recommend(docs: Iterable<Doc>, p: Profile, saved: Set<string>, n
     const age = (Date.parse(today) - Date.parse(doc.date)) / 86400000
     if (!Number.isFinite(age) || age > 90) continue
     const title = compact(doc.title)
-    const goyang = /고양/.test(title)
-    const chung = /충청/.test(title)
-    if (p.campus && goyang !== chung && p.campus.startsWith('고양') !== goyang) continue
+    const campus = campusOf(doc.title)
+    if (p.campus && campus && p.campus !== campus) continue
     const audiences = groups.filter(g => title.includes(g))
     if (p.group && audiences.length && !audiences.includes(p.group)) continue
     const grade = p.grade ? targetMatches(title, Number(p.grade), '학년') : undefined
@@ -60,7 +59,7 @@ export function recommend(docs: Iterable<Doc>, p: Profile, saved: Set<string>, n
     if (p.cohort && (year || targetMatches(text, p.cohort % 100, '학번'))) {
       reasons.push(String(p.cohort).slice(-2)+'학번'); score += 3
     }
-    if (p.campus && goyang !== chung) { reasons.push(p.campus); score++ }
+    if (p.campus && campus) { reasons.push(p.campus); score++ }
     if (!score) continue
     const deadline = deadlineOf(doc, p.group)
     if (deadline && deadline < today) continue

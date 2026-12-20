@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Check } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { campuses, emptyProfile, grades, groups, interests, lastCohort, type Group, type Profile } from './alerts.ts'
+import { campuses, grades, groups, interests, lastCohort, type Group, type Profile } from './alerts.ts'
 import contactList from '../data/contacts.json' with { type: 'json' }
 
 const majors = [...new Set(contactList.flatMap(contact => contact.majors ?? []))].sort()
@@ -36,7 +36,10 @@ export function SchoolProfile({user,busy,error,save,signOut}: SchoolProps) {
       cohort: fields.get('cohort') ? Number(fields.get('cohort')) : null, campus, interests:selected, historyEnabled:history})
   }}>
     {user.configured && <p className="moru-muted">{user.name}</p>}
-    <p className="moru-muted">모두 선택 사항이에요. 학번에 맞는 수강 학점을 안내하고 관심 있는 공지를 골라 드려요.</p>
+    <p className="moru-muted">소속 캠퍼스를 선택해 주세요. 나머지 정보는 선택 사항이에요.</p>
+    <label>캠퍼스 (필수)<select name="campus" required value={campus} onChange={e=>setCampus(e.target.value as Profile['campus'])}>
+      <option value="" disabled>캠퍼스 선택</option>{campuses.map(c=><option key={c}>{c}</option>)}
+    </select></label>
     <div className="moru-school-fields">
       <label>학번<select name="cohort" defaultValue={user.cohort ?? ''}>
         <option value="">입학 연도 선택</option>
@@ -46,12 +49,8 @@ export function SchoolProfile({user,busy,error,save,signOut}: SchoolProps) {
       <label>현재 학년<select name="grade" defaultValue={user.grade}><option value="">선택 안 함</option>
         {grades.map(n=><option key={n} value={n}>{n}학년</option>)}
       </select></label>
-      <label>캠퍼스<select name="campus" value={campus} onChange={e=>setCampus(e.target.value as Profile['campus'])}>
-        <option value="">선택 안 함</option>{campuses.map(c=><option key={c}>{c}</option>)}
-      </select></label>
       <Groups label="재학 상태" value={user.group}/>
     </div>
-    {campus===campuses[1] && <p className="moru-muted">충청국제캠퍼스는 현재 두 캠퍼스 공통 공지만 추천해요.</p>}
     <label>학과 또는 전공<input name="major" list="moru-majors" placeholder="정보보호학전공" defaultValue={user.major} maxLength={64}/></label>
     <datalist id="moru-majors">{majors.map(m=><option key={m} value={m}/>)}</datalist>
     <fieldset><legend>관심 분야</legend>
@@ -71,8 +70,6 @@ export function SchoolProfile({user,busy,error,save,signOut}: SchoolProps) {
     </div>
     {error && <p ref={notice} tabIndex={-1} className="moru-error" role="alert">{error}</p>}
     <Button type="submit" disabled={busy}>{user.configured ? '변경 사항 저장' : '저장하고 계속'}</Button>
-    {user.configured
-      ? <Button className="moru-logout" type="button" disabled={busy} onClick={signOut}>로그아웃</Button>
-      : <button className="moru-later" type="button" disabled={busy} onClick={()=>save(emptyProfile)}>나중에 입력할게요</button>}
+    <Button className="moru-logout" type="button" disabled={busy} onClick={signOut}>로그아웃</Button>
   </form>
 }

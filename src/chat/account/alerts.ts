@@ -9,12 +9,19 @@ export function isCohort(year: unknown): year is number {
   return typeof year === 'number' && Number.isInteger(year) && year >= 2000 && year <= lastCohort
 }
 export const campuses = ['고양창의캠퍼스', '충청국제캠퍼스'] as const
+export type Campus = typeof campuses[number] | ''
+export function campusOf(text: string): Campus {
+  // 지역 행사(고양시, 충청남도 등)는 캠퍼스 전용 공지로 제한하지 않는다.
+  const goyang = /(?:^|[^가-힣])고양(?=창의|캠퍼스|생활관|기숙사|[\s)\],·]|$)/.test(text)
+  const chung = /(?:^|[^가-힣])충청(?=국제|캠퍼스|생활관|기숙사|[\s)\],·]|$)/.test(text)
+  return goyang === chung ? '' : goyang ? campuses[0] : campuses[1]
+}
 export const grades = ['1', '2', '3', '4']
 export const interests = ['장학금', '기숙사', '수강신청', '취업', '비교과', '졸업'] as const
 export type Interest = typeof interests[number]
 export type Profile = {
   major: string; grade: string; group: Group; cohort: number | null
-  campus: typeof campuses[number] | ''; interests: Interest[]; historyEnabled: boolean
+  campus: Campus; interests: Interest[]; historyEnabled: boolean
 }
 export const emptyProfile: Profile = {
   major:'', grade:'', group:'', cohort:null, campus:'', interests:[], historyEnabled:false,

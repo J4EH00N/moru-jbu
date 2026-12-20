@@ -1,4 +1,5 @@
 // 학교 자료 묶음 검색. 형태소 분석기 없이 글자 두 개씩 끊은 조각(바이그램)으로 BM25 점수를 내고, 벡터가 있으면 의미 순위와 합친다.
+import { campusOf, campuses, type Campus } from '../account/alerts.ts'
 import type { Ask, Doc, Source } from '../types.ts'
 
 const K1 = 1.2
@@ -33,7 +34,7 @@ export function chunk(text: string, size = 600): string[] {
 
 // fresh: 관련도에 곱하는 날짜 가중. 공지는 자료 묶음의 가장 최근 공지보다 1년 오래되면 0.8배까지 낮추고 안내 페이지는 1배다.
 type Entry = { doc: Doc; text: string; tf: Map<string, number>; length: number; fresh: number }
-export type Index = { entries: Entry[]; df: Map<string, number>; average: number }
+export type Index = { campus?: Campus; entries: Entry[]; df: Map<string, number>; average: number }
 
 export function buildIndex(docs: Doc[]): Index {
   const entries: Entry[] = []
@@ -123,9 +124,11 @@ function top(index: Index, ranked: number[], query: string, k: number): Source[]
   const out: Source[] = []
   for (const i of ranked) {
     const { doc, text } = index.entries[i]
+    const campus = campusOf(doc.title)
+    if (index.campus && campus && campus !== index.campus) continue
     if (seen.has(doc.url) || seen.has(doc.title)) continue
     seen.add(doc.url).add(doc.title)
-    out.push({ url: doc.url, title: cleanLine(doc.title) || doc.title, date: doc.date, board: doc.board, excerpt: doc.poster ? '이미지 공지 · 원문 보기' : excerpt(text, query), ask: isNotice(doc) ? askLines(doc.text) : [] })
+    out.push({ url: doc.url, title: cleanLine(doc.title) || doc.title, date: doc.date, board: doc.board, excerpt: doc.poster ? '이미지 공지 · 원문 보기' : excerpt(text, query), ask: isNotice(doc) ? askLines(doc.text, campus || index.campus) : [] })
     if (out.length === k) break
   }
   return out
@@ -140,10 +143,10 @@ export function cleanLine(line: string) {
     .replace(/\*{2,}|[★☆]+$/g, '').replace(/\s+/g, ' ').trim()
 }
 
-const phone = /031[)\-.\s]{0,3}8075[-.\s](\d{4})(?!\d)(?:\s*[~～]\s*\d{1,4})?/g
+const phone = /(031[)\-.\s]{0,3}8075|041[)\-.\s]{0,3}750)[-.\s](\d{4})(?!\d)(?:\s*[~～]\s*\d{1,4})?/g
 const fax = /(?:f\s*a\s*x|팩\s*스|팩시밀리|모사전송)/i
 
-export function askLines(text: string): Ask[] {
+export function askLines(text: string, campus: Campus = ''): Ask[] {
   const numbers = new Map<string, Ask>()
   const excluded = new Set<string>()
   let previous = ''
@@ -152,9 +155,13 @@ export function askLines(text: string): Ask[] {
     if (!line) continue
     let start = 0
     for (const match of line.matchAll(phone)) {
-      const dial = '031-8075-' + match[1]
+      const chung = match[1].startsWith('041')
+      // 금산군청도 041-750을 사용한다. 학교 교내 번호 대역만 연결한다.
+      if (chung && !match[2].startsWith('6')) continue
+      const dial = (chung ? '041-750-' : '031-8075-') + match[2]
       const prefix = line.slice(start, match.index).trim()
       start = match.index + match[0].length
+      if (campus && chung !== (campus === campuses[1])) continue
       const next = line.slice(start)
       const context = prefix || previous
       if ((fax.test(context) && !/(?:전화|문의|tel)[^:]*[:：]?\s*$/i.test(context.split(fax).at(-1)!)) ||
@@ -175,7 +182,7 @@ export function askLines(text: string): Ask[] {
 }
 
 function excerpt(text: string, query: string) {
-  const lines = text.split('\n').map(cleanLine).filter(s => s.length >= 4 && !/8075[-. ]\d{4}|^https?:|^<.*>$/.test(s))
+  const lines = text.split('\n').map(cleanLine).filter(s => s.length >= 4 && !/(?:8075|750)[-. ]\d{4}|^https?:|^<.*>$/.test(s))
   const words = query.split(/[^\p{L}\p{N}]+/u).filter(w => w.length >= 2)
   const relevant = lines.find(l => words.some(w => l.includes(w)))
   const first = relevant ?? lines[0] ?? ''

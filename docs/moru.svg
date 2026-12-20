@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="260" viewBox="0 0 1200 260" role="img">
+  <title>moru</title>
+  <defs>
+    <linearGradient id="sky" x2="1" y2=".25">
+      <stop stop-color="#101b67"/><stop offset=".5" stop-color="#08164e"/><stop offset="1" stop-color="#132481"/>
+    </linearGradient>
+    <linearGradient id="wave" x2="1" y2="0">
+      <stop stop-color="#27deff"/><stop offset=".48" stop-color="#1454ff"/><stop offset="1" stop-color="#c88aff"/>
+    </linearGradient>
+    <pattern id="dots" patternUnits="userSpaceOnUse" width="8" height="8">
+      <circle cx="4" cy="4" r="2.15" fill="white"/>
+    </pattern>
+    <mask id="screen"><rect width="1200" height="260" fill="url(#dots)"/></mask>
+  </defs>
+  <rect width="1200" height="260" rx="24" fill="url(#sky)"/>
+  <g mask="url(#screen)" fill="none" stroke="url(#wave)">
+    <path stroke-width="174" opacity=".24" d="M0 143 Q190 123 355 269 T820 237 T1200 64"/>
+    <path stroke-width="76" opacity=".52" d="M0 164 Q190 123 355 269 T820 237 T1200 77"/>
+    <path stroke-width="24" d="M0 175 Q190 123 355 269 T820 237 T1200 85"/>
+  </g>
+  <g transform="translate(409 76) scale(.42)">
+  <defs>
+    <linearGradient id="ask" gradientUnits="userSpaceOnUse" x1="27" y1="28" x2="99" y2="151">
+      <stop stop-color="#5149ff"/><stop offset="1" stop-color="#605aff"/>
+    </linearGradient>
+    <linearGradient id="reply" gradientUnits="userSpaceOnUse" x1="209" y1="82" x2="160" y2="227">
+      <stop stop-color="#10d6dc"/><stop offset="1" stop-color="#166cff"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#ask)" d="M91 13C43 13 9 51 9 100Q9 135 34 158L16 199Q13 206 20 201L110 128C163 85 157 13 91 13Z"/>
+  <path fill="url(#reply)" transform="rotate(180 128 128)" d="M91 13C43 13 9 51 9 100Q9 135 34 158L16 199Q13 206 20 201L110 128C163 85 157 13 91 13Z"/>
+  <g transform="translate(288 -4)">
+    <path fill="#ffffff" fill-rule="evenodd" d="M0 80A15 15 0 0 1 30 80C47 58 85 57 104 87C128 48 210 55 210 121V184A15 15 0 0 1 180 184V122C180 81 120 81 120 123V184A15 15 0 0 1 90 184V122C90 81 30 81 30 123V184A15 15 0 0 1 0 184Z"/>
+    <path fill="#ffffff" fill-rule="evenodd" d="M230 132a68 68 0 1 1 136 0a68 68 0 1 1 -136 0ZM259 132a39 39 0 1 1 78 0a39 39 0 1 1 -78 0Z"/>
+    <path fill="#ffffff" fill-rule="evenodd" d="M385 80A15 15 0 0 1 415 80V86C423 72 440 64 457 64C478 64 478 94 457 94Q415 94 415 138V184A15 15 0 0 1 385 184Z"/>
+    <path fill="#ffffff" fill-rule="evenodd" d="M486 80A15 15 0 0 1 516 80V139C516 182 581 183 581 139V80A15 15 0 0 1 611 80V184A15 15 0 0 1 581 184V181C556 216 486 203 486 143Z"/>
+  </g>
+  </g>
+</svg>

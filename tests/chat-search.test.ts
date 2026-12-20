@@ -62,7 +62,7 @@ test('안내 페이지는 오래돼도 날짜 때문에 밀리지 않는다', ()
 
 test('결과에 게시판 이름과 공지 속 고양 문의 줄을 붙인다', () => {
   const text = '장학금 신청 안내\n문의처\n가. 학생복지과(충청) : 041-750-6621\n나. 학생복지과 : 031-8075-1023\n다. 학부행정실 : 031)8075-1031\n라. 교무과 : 031-8075-1025'
-  const [found] = search(buildIndex([notice('a', '장학금 안내', text, '2026-12-01')]), '장학금')
+  const [found] = search({...buildIndex([notice('a', '장학금 안내', text, '2026-12-01')]), campus:'고양창의캠퍼스'}, '장학금')
   assert.equal(found.board, '학사공지')
   assert.deepEqual(found.ask, [
     { text: '학생복지과 : 031-8075-1023', dial: '031-8075-1023' },
@@ -70,8 +70,8 @@ test('결과에 게시판 이름과 공지 속 고양 문의 줄을 붙인다', 
   ])
 })
 
-test('공지 속 문의 줄은 고양 번호가 있는 줄만, 길면 번호 근처만 남기고, 안내 페이지에는 붙이지 않는다', () => {
-  assert.deepEqual(askLines('문의: 041-750-6555'), [])
+test('공지 속 문의 줄은 캠퍼스에 맞게, 길면 번호 근처만 남기고, 안내 페이지에는 붙이지 않는다', () => {
+  assert.deepEqual(askLines('문의: 041-750-6555', '고양창의캠퍼스'), [])
   const [line] = askLines('자세한 사항은 '.repeat(10) + '교무과(031-8075-1025)로 문의 바랍니다')
   assert.ok(line.text.length <= 81 && line.text.includes('교무과(031-8075-1025)'), line.text)
   assert.equal(line.dial, '031-8075-1025')
