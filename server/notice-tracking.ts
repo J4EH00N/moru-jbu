@@ -1,5 +1,5 @@
 import type { Doc } from '../src/chat/types.ts'
-import { campusOf, groups, type Group } from '../src/chat/account/alerts.ts'
+import { campusOf, groups, type Group, type NoticeDates } from '../src/chat/account/alerts.ts'
 import { dormSchedule } from './notice-answer.ts'
 import { cleanLine } from '../src/chat/search/rank.ts'
 
@@ -12,30 +12,41 @@ function iso(value: string) {
   return Number.isFinite(Date.parse(day)) && new Date(day).toISOString().startsWith(day) ? day : ''
 }
 
-// 마감으로 명시된 날짜나 신청 기간의 끝만 쓴다. 발표일, 입금일, 학생별로 다른 날짜는 추측하지 않는다.
-export function deadlineOf(doc: Doc, group: Group) {
-  const lines = doc.text.split('\n').map(cleanLine).filter(Boolean)
+function noticeLines(doc: Doc) {
+  return doc.poster ? [] : doc.text.split('\n').map(cleanLine).filter(Boolean)
     .map(line => line.replace(/[’'‘](\d{2})(?=\.\s*\d{1,2}\.)/g, '20$1'))
+}
+
+export function applicationDate(doc: Doc, group: Group, lines = noticeLines(doc)): string | null {
+  if (group && groups.some(g => doc.title.includes(g)) && !doc.title.includes(group)) return ''
   const schedule = dormSchedule(lines, group)
   if (schedule) {
-    if (schedule.includes('추후')) return ''
+    if (schedule.includes('추후')) return schedule.includes('\n') ? '' : null
     const dates = new Set(schedule.split('\n').map(s => iso(s.split('~')[1] ?? '')))
     return dates.size === 1 ? [...dates][0] : ''
   }
   if (lines.some(line => compact(line) === '합격자발표')) return ''
-  const dates = new Set<string>()
+  const dates = new Set<string | null>()
   for (const [i, line] of lines.entries()) {
     if (line === '신청/제출' && /전과/.test(doc.title)) {
       if (!group || lines[i - 1]?.includes(group)) dates.add(iso(lines[i + 1]?.split('~')[1] ?? ''))
       continue
     }
     if (group && groups.some(g => line.includes(g)) && !line.includes(group)) continue
-    if (!/(신청|접수)\s*(기간|기한|마감)|마감일|장학금\s*신청\)/.test(line) || /기존|변경 전/.test(line)) continue
+    if (!/(신청|접수)\s*(기간|기한|마감|일정)|마감일|장학금\s*신청\)/.test(line) || /기존|변경 전/.test(line)) continue
+    if (/(?:신청|접수)\s*(?:기간|기한|마감일?|일정)\s*[:：]?\s*추후\s*(?:일정\s*)?(?:공지|안내)/.test(line)) {
+      dates.add(null)
+      continue
+    }
     const parts = line.split(/[~∼～]/)
+    if (parts.length > 2) return ''
     if (parts.length === 1 && !/마감|기한|까지/.test(line)) continue
     const end = parts.at(-1)!
-    if (end.match(new RegExp(date, 'g'))?.length === 1) dates.add(iso(end))
-    else if (parts.length === 2 && parts[0].match(new RegExp(date,'g'))?.length === 1) {
+    if (end.match(new RegExp(date, 'g'))?.length === 1) {
+      const start = parts.length === 2 ? iso(parts[0]) : ''
+      const finish = iso(end)
+      dates.add(finish >= start ? finish : '')
+    } else if (parts.length === 2 && parts[0].match(new RegExp(date,'g'))?.length === 1) {
       // 2026.12.1(화) 09:00~12.4(금) 18:00. Never guess a year across New Year.
       const start = iso(parts[0])
       const short = end.match(/^\s*(\d{1,2})[./-]\s*(\d{1,2})(?!\d)/)
@@ -46,6 +57,20 @@ export function deadlineOf(doc: Doc, group: Group) {
     }
   }
   return dates.size === 1 ? [...dates][0] : ''
+}
+
+export function deadlineOf(doc: Doc, group: Group) {
+  return applicationDate(doc, group) ?? ''
+}
+
+// 비회원 답변에서 체험을 시작해도 원문을 다시 요청하지 않고 재학 상태를 바꿀 수 있다.
+export function noticeDates(doc: Doc): NoticeDates {
+  const lines = noticeLines(doc)
+  const dates: NoticeDates = { '': applicationDate(doc, '', lines) }
+  if (groups.some(g => doc.text.includes(g) || doc.title.includes(g))) {
+    for (const group of groups) dates[group] = applicationDate(doc, group, lines)
+  }
+  return dates
 }
 
 const term = (s: string) => compact(s).match(/(20\d\d)(?:학?년도?|[-.])([12])학기/)
@@ -62,6 +87,7 @@ export function follows(base: Doc, next: Doc, group: Group) {
   if (campus && campus !== campusOf(base.title)) return false
   const from = term(a), to = term(b)
   if (from && (!to || from[1] !== to[1] || from[2] !== to[2])) return false
+  if (!group && groups.some(g => b.includes(g) && !a.includes(g))) return false
   if (group && !b.includes(group)) {
     if (groups.some(g => b.includes(g))) return false
     if (!next.text.includes(group)) {

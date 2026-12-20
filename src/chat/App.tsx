@@ -76,7 +76,9 @@ const adapterFor = (campus: Campus, group: Group, cohort: number | null, history
     }
     const text = reply ? summary(reply) : failedSummary
     if (reply && !reply.crisis && !abortSignal.aborted) recordDemo?.(question, text)
-    return { content: [{ type: 'text', text }], metadata: { custom: { reply, animate, question, group: questionGroup(question) } } }
+    const sameNotice = previous && previous.url === reply?.sources[0]?.url
+    const priorGroup = sameNotice && last?.role === 'assistant' ? last.metadata.custom.group as Group : ''
+    return { content: [{ type: 'text', text }], metadata: { custom: { reply, animate, question, group: questionGroup(question) || priorGroup } } }
   },
 })
 

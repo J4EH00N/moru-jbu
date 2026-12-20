@@ -1,6 +1,11 @@
 export const policyVersion = '2026-12-20'
 export const groups = ['재학생', '복학생', '편입생', '신입생', '휴학생', '졸업예정자'] as const
 export type Group = typeof groups[number] | ''
+// 날짜가 없을 때 null은 학교가 추후 공지를 예고한 경우, 빈 문자열은 날짜를 특정할 수 없는 경우다.
+export type NoticeDates = Partial<Record<Group, string | null>>
+export function dateFor(dates: NoticeDates | undefined, group: Group) {
+  return dates && group in dates ? dates[group] : dates?.['']
+}
 export function questionGroup(text: string): Group {
   return groups.find(group => text.includes(group)) ?? ''
 }
@@ -31,7 +36,7 @@ export type Recommendation = { url: string; title: string; date: string; reasons
 export type HistoryItem = { id: number; question: string; answer: string; created: number }
 export type Subscription = {
   id: number; url: string; title: string; groupName: Group; watching: boolean
-  deadline: string; manual: boolean; latestUrl: string
+  deadline: string; pending?: boolean; dates?: NoticeDates; latestUrl: string
 }
 export type Alert = {
   id: number; title: string; url: string; summary: string; created: number; seen: boolean

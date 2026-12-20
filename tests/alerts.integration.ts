@@ -20,7 +20,7 @@ test('로컬 Supabase에서 구독자별 후속 공지, 중복 방지와 읽음 
   const mails: string[] = []
   const board = tag+'공지'
   const base = {title:'2027년 1학기 생활관 관생모집 안내', date:'2026-11-30', board, fetchedAt:'2026-12-18',
-    text:'편입생 추후 일정 공지',url:'https://www.joongbu.ac.kr/board.es?test='+tag}
+    text:'편입생 신청기간 추후 일정 공지',url:'https://www.joongbu.ac.kr/board.es?test='+tag}
   const next = {...base, title:'2027년 1학기 생활관 편입생 신청 일정', url:base.url+'-2', text:'신청 기간 2027.01.01 ~ 2027.01.30'}
   try {
     const permissions = await db.query(`select
@@ -88,8 +88,11 @@ test('로컬 Supabase에서 구독자별 후속 공지, 중복 방지와 읽음 
     await store.change(a,{...profile,cohort:null})
     assert.equal((await store.dashboard(a,'')).user.cohort,null)
     await store.sync([base])
-    const save = {action:'save', url:base.url, watching:true, deadline:''}
-    await store.change(a, {...save,group:'편입생'})
+    const save = {action:'save', url:base.url, watching:true}
+    await store.change(a, {...save,group:'편입생',deadline:todayKst()})
+    const pending = (await store.dashboard(a,'')).subscriptions[0]
+    assert.equal(pending.deadline,'')
+    assert.equal(pending.pending,true)
     await store.change(b, {...save,group:'재학생'})
     await store.sync([base,next])
     await store.sync([base,next])
@@ -98,6 +101,10 @@ test('로컬 Supabase에서 구독자별 후속 공지, 중복 방지와 읽음 
     assert.equal(first.subscriptions[0].deadline,'2027-01-30')
     assert.equal(first.alerts.filter(x=>x.url===next.url && x.summary.includes('관련 공지')).length,1)
     assert.equal((await store.dashboard(b,'')).alerts.length,0)
+    await store.change(b,{...save,group:'편입생'})
+    assert.equal((await store.dashboard(b,'')).subscriptions[0].deadline,'2027-01-30')
+    await store.change(b,{...save,group:'재학생'})
+    assert.equal((await store.dashboard(b,'')).subscriptions[0].deadline,'')
     await store.change(b,{action:'remove',id:first.subscriptions[0].id})
     await store.change(b,{action:'read',id:first.alerts[0].id})
     assert.equal((await store.dashboard(a,'')).alerts[0].seen,false)
@@ -109,7 +116,7 @@ test('로컬 Supabase에서 구독자별 후속 공지, 중복 방지와 읽음 
     assert.equal(updated.subscriptions[0].deadline,'2027-02-03')
     assert.match(updated.alerts[0].summary,/2027-01-30.*2027-02-03/)
     assert.equal(updated.alerts[1].seen,true)
-    await store.change(a,{...save,group:'편입생',deadline:todayKst()})
+    await store.sync([base,{...next,text:'신청 마감일 '+todayKst()}])
     await store.remind(Date.now(),a)
     const due = await store.dashboard(a,'')
     assert.equal(due.alerts.filter(x=>x.summary.includes('오늘 마감')).length,1)

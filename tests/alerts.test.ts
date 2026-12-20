@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { corpusReader } from '../server/corpus.ts'
-import { changeSummary, deadlineOf, follows } from '../server/notice-tracking.ts'
+import { changeSummary, deadlineOf, follows, noticeDates } from '../server/notice-tracking.ts'
 import { refreshNotices } from '../server/refresh-notices.ts'
 import { Readable } from 'node:stream'
 import { daysLeft, emptyProfile, isCohort, type Profile } from '../src/chat/account/alerts.ts'
@@ -28,6 +28,20 @@ const base: Doc = {
   date: '2026-11-30', fetchedAt: '2026-12-18',
   text: '신청기간\n합격자발표\n재학생\n2026.11.30.(월)\n~\n2027.02.04.(목)\n17시 이전\n편입생\n추후 일정 공지'
 }
+
+test('공지별로 확정된 날짜, 발표 예정, 확인할 수 없는 일정을 구분한다', () => {
+  const dates = noticeDates(base)
+  assert.equal(dates.재학생, '2027-02-04')
+  assert.equal(dates.편입생, null)
+  assert.equal(dates[''], '')
+  assert.equal(dates.휴학생, '')
+  assert.equal(noticeDates({...base,text:'접수 기간: 추후 안내'})[''], null)
+  assert.equal(noticeDates({...base,text:'신청 일정: 추후 공지'})[''], null)
+  assert.equal(deadlineOf({...base,text:'신청 기간 2027.02.04 ~ 2027.02.01'},''),'')
+  assert.equal(deadlineOf({...base,text:'신청 기간 2027.02.01 ~ 2027.02.04, 2027.03.01 ~ 2027.03.04'},''),'')
+  assert.equal(noticeDates({...base,text:'합격자 발표: 2027.02.17'})[''], '')
+  assert.equal(deadlineOf({...base,poster:'image'},'재학생'), '')
+})
 
 test('같은 날 저장한 수정 공지와 새 배포의 캠퍼스 공지를 함께 읽는다', () => {
   const dir = mkdtempSync(join(tmpdir(), 'moru-seed-'))
@@ -144,6 +158,8 @@ test('캠퍼스별 생활관 신청 기간과 전화번호를 구분하고 질�
 test('같은 학기의 생활관 편입생 후속 공지만 연결한다', () => {
   const next = {...base, url:base.url+'1', title:'2027학년도 1학기 고양 생활관 편입생 신청 일정', text:'신청기간 2027.01.12 ~ 2027.01.22'}
   assert.ok(follows(base, next,'편입생'))
+  assert.equal(follows(base, next,''), false)
+  assert.equal(deadlineOf(next,'재학생'),'')
   assert.equal(follows(base,{...next,title:next.title.replace('고양','충청')},'편입생'),false)
   assert.equal(deadlineOf(next,'편입생'),'2027-01-22')
   for (const title of ['2027년 1학기 기숙사 재학생 신청 일정', '2027년 1학기 편입생 장학금 신청 일정',

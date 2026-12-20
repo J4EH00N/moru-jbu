@@ -1,3 +1,5 @@
+import type { NoticeDates } from './account/alerts.ts'
+
 export type Contact = {
   id: string
   name: string
@@ -36,7 +38,7 @@ export type Doc = { url: string; title: string; date: string; dept?: string; boa
 export type Corpus = { builtAt: string; docs: Doc[] }
 // ask: 공지 본문에서 캠퍼스별 문의 번호가 적힌 줄과 통화할 번호.
 export type Ask = { text: string; dial: string }
-export type Source = { url: string; title: string; date: string; board?: string; excerpt: string; ask: Ask[] }
+export type Source = { url: string; title: string; date: string; board?: string; excerpt: string; ask: Ask[]; dates?: NoticeDates }
 
 export type TopicReply =
   | { state: 'decided'; id: string; label: string; verified: boolean; contacts: Contact[]; evidence: Evidence[]; link?: Topic['link'] }

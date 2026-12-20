@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react'
-import type { Group, HistoryItem, Subscription } from './alerts.ts'
+import { dateFor, type Group, type HistoryItem, type Subscription } from './alerts.ts'
 
 type Session = {
   subscriptions: Subscription[]
@@ -30,11 +30,12 @@ export function useDemo() {
       removeHistory(id: number | 'all') {
         setSession(current => current && {...current, history: id === 'all' ? [] : current.history.filter(item => item.id !== id)})
       },
-      save({title, url}: Pick<Subscription, 'title' | 'url'>, {group, watching, deadline}: {group: Group; watching: boolean; deadline: string}) {
+      save({title, url, dates}: Pick<Subscription, 'title' | 'url' | 'dates'>, {group, watching}: {group: Group; watching: boolean}) {
         setSession(current => {
           if (!current) return
           const id = (current.subscriptions[0]?.id ?? 0) + 1
-          const item = {id, url, title, groupName: group, watching, deadline, manual: !!deadline, latestUrl: url}
+          const date = dateFor(dates, group)
+          const item = {id, url, title, dates, groupName: group, watching, deadline:date ?? '', pending:date === null, latestUrl: url}
           return {...current, subscriptions: [item, ...current.subscriptions.filter(sub => sub.url !== url)]}
         })
       },

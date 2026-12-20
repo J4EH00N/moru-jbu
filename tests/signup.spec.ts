@@ -2,6 +2,27 @@ import {emptyProfile} from '../src/chat/account/alerts.ts'
 import {test, expect} from '@playwright/test'
 import {mockGoogle, submitLogin} from './school-login.ts'
 
+test('비회원이 고른 공지는 로그인 직후 프로필 기준으로 한 번만 구독한다',async ({page})=>{
+  await mockGoogle(page,{id:'student'})
+  const changes:object[] = []
+  await page.route('**/api/alerts',route=>{
+    const req = route.request()
+    if (req.method()==='POST') changes.push(req.postDataJSON())
+    return route.fulfill({json:{
+      user:{...emptyProfile, group:'재학생', name:'학생', configured:true},
+      recommendations:[], alerts:[], subscriptions:changes.map((change,id)=>({
+        ...change, id, title:'생활관 모집', groupName:'재학생', deadline:'2027-02-04',
+      })),
+    }})
+  })
+  await page.goto('/')
+  await page.getByRole('button',{name:'기숙사',exact:true}).click()
+  await page.getByRole('button',{name:'변경되면 알려줘'}).first().click()
+  await page.getByRole('button',{name:'학교 Google 계정으로 계속하기'}).click()
+  await expect(page.getByRole('dialog').getByRole('button',{name:/알림 켜짐 · 재학생.*2027-02-04/})).toBeVisible()
+  expect(changes).toEqual([{action:'save',url:expect.any(String),watching:true,group:'재학생'}])
+})
+
 test('학교 Google 계정만 안내하고 인증 후 같은 사이트로 돌아온다',async ({page})=>{
   await mockGoogle(page,{id:'student'})
   await page.route('**/auth/v1/authorize*',route=>route.fulfill({body:'ok'}))

@@ -3,8 +3,8 @@ import { questionTopic } from './feedback.ts'
 import { summary } from '../src/chat/summary.ts'
 import { MAX_QUESTION_LENGTH, questionLength, questionLimitMessage } from '../src/chat/search/question.ts'
 import { corpusReader } from './corpus.ts'
-import { deadlineOf } from './notice-tracking.ts'
-import { todayKst, campusOf, campuses, type Campus, groups, isCohort, questionGroup, type Group } from '../src/chat/account/alerts.ts'
+import { noticeDates } from './notice-tracking.ts'
+import { todayKst, campusOf, campuses, type Campus, dateFor, groups, isCohort, questionGroup, type Group } from '../src/chat/account/alerts.ts'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import contactList from '../src/chat/data/contacts.json' with { type: 'json' }
 import topicData from '../src/chat/data/topics.json' with { type: 'json' }
@@ -157,8 +157,11 @@ export function createChat(corpus: Corpus, embed?: Embed, model?: LocalModel) {
       } catch { signal?.throwIfAborted() }
     }
     const content = generated ?? fallbackAnswer
-    const deadline = first && !first.poster && first.board?.endsWith('공지') && !contactFollow
-      ? deadlineOf(first, questionGroup(question) || group) : ''
+    sources = sources.map(source => {
+      const doc = documents.get(source.url)
+      return doc?.board?.endsWith('공지') ? {...source, dates:noticeDates(doc)} : source
+    })
+    const deadline = !contactFollow && dateFor(sources[0]?.dates, questionGroup(question) || group)
     const answer = deadline && deadline < todayKst() && content
       ? `이 공지의 신청 기간은 ${deadline}에 끝났어요.\n${content}` : content
     return { generated: !!generated, prompts, inquiry: guidance?.inquiry, crisis: m.crisis ? pick(data.crisis.contacts, chung) : null, topic, majors: m.majors, sources, fallback, answer }

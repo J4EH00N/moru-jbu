@@ -5,14 +5,12 @@ import { feedbackReport, reviewFeedback } from './feedback-review.ts'
 import { recommend } from './recommendations.ts'
 import { createFeedback, saveFeedback } from './feedback.ts'
 import type { Doc } from '../src/chat/types.ts'
-import { changeSummary, deadlineOf, follows } from './notice-tracking.ts'
+import { applicationDate, changeSummary, deadlineOf, follows, noticeDates } from './notice-tracking.ts'
 
 export class BadInput extends Error {}
 const fields = `id, url, title, student_group as "groupName", watching,
-  coalesce(deadline::text, '') as deadline, manual, latest_url as "latestUrl"`
+  coalesce(deadline::text, '') as deadline, latest_url as "latestUrl"`
 const isGroup = (value: unknown): value is Group => value === '' || groups.some(g => g === value)
-const isDay = (value: string) => /^20\d\d-\d\d-\d\d$/.test(value) &&
-  Number.isFinite(Date.parse(value)) && new Date(value).toISOString().startsWith(value)
 const publicNotice = (doc: Doc) => doc.board?.endsWith('공지') && doc.url.startsWith('https://www.joongbu.ac.kr/board.es?')
 
 export function createAlertStore(connectionString: string) {
@@ -45,7 +43,7 @@ export function createAlertStore(connectionString: string) {
           const direct = sub.latestUrl === doc.url || sub.url === doc.url
           if (!direct && (!base || previous.has(doc.url) || !follows(base, doc, sub.groupName))) continue
           const oldSource = sub.url === doc.url && sub.latestUrl !== doc.url
-          const deadline = sub.manual || oldSource ? sub.deadline : deadlineOf(doc, sub.groupName)
+          const deadline = oldSource ? sub.deadline : deadlineOf(doc, sub.groupName)
           const prefix = direct ? '구독한 공지가 수정됐어요.' : '관련 공지가 올라왔어요.'
           const summary = changeSummary(doc, sub.deadline, deadline)
           await client.query(`insert into moru.notifications(subscription,event_key,url,title,summary)
@@ -97,6 +95,13 @@ export function createAlertStore(connectionString: string) {
     }
     const subscriptions = (await db.query<Subscription>(`select ${fields} from moru.subscriptions
       where owner=$1 order by watching desc, deadline nulls last, id desc`, [owner])).rows
+    for (const sub of subscriptions) {
+      const source = notices.get(sub.latestUrl)
+      if (!sub.deadline && source) {
+        sub.pending = applicationDate(source, sub.groupName) === null
+        if (!sub.groupName && !sub.pending) sub.dates = noticeDates(source)
+      }
+    }
     const alerts = (await db.query(`select n.id,n.url,n.title,n.summary,n.seen,extract(epoch from n.created_at)::float8 * 1000 as created
       from moru.notifications n join moru.subscriptions s on s.id=n.subscription
       where s.owner=$1 order by n.id desc limit 100`, [owner])).rows
@@ -131,7 +136,7 @@ export function createAlertStore(connectionString: string) {
   }
 
   async function change(owner: string, input: Record<string, unknown>) {
-    const { action, major, grade, group, url, watching, deadline, id } = input
+    const { action, major, grade, group, url, watching, id } = input
     if (action === 'profile') {
       if (input.policyVersion !== policyVersion) throw new BadInput()
       const cohort = input.cohort ?? null
@@ -150,16 +155,21 @@ export function createAlertStore(connectionString: string) {
     } else if (action === 'save') {
       if (!(await db.query('select 1 from moru.profiles where owner=$1 and policy_version=$2',[owner,policyVersion])).rowCount) throw new BadInput()
       const doc = typeof url === 'string' && notices.get(url)
-      if (!doc || typeof watching !== 'boolean' || !isGroup(group) || typeof deadline !== 'string' ||
-          (deadline && !isDay(deadline))) throw new BadInput()
-      const latest = (await db.query('select latest_url from moru.subscriptions where owner=$1 and url=$2',[owner,url])).rows[0]
-      const source = notices.get(latest?.latest_url) ?? doc
-      await db.query(`with saved as (insert into moru.subscriptions(owner,url,title,latest_url,student_group,watching,deadline,manual)
-        values ($1,$2,$3,$4,$5,$6,$7,$8) on conflict(owner,url) do update
-        set student_group=$5,watching=$6,deadline=$7,manual=$8 returning id, deadline, watching)
+      if (!doc || typeof watching !== 'boolean' || !isGroup(group)) throw new BadInput()
+      const latest = (await db.query('select latest_url,student_group from moru.subscriptions where owner=$1 and url=$2',[owner,url])).rows[0]
+      let source = latest?.student_group === group ? notices.get(latest.latest_url) ?? doc : doc
+      // 이미 일정이 발표된 뒤 원래 공지를 저장한 경우에도 후속 일정을 사용한다.
+      if (group && applicationDate(source, group) === null) {
+        for (const next of notices.values()) {
+          if (next.date >= source.date && follows(doc, next, group) && deadlineOf(next, group)) source = next
+        }
+      }
+      await db.query(`with saved as (insert into moru.subscriptions(owner,url,title,latest_url,student_group,watching,deadline)
+        values ($1,$2,$3,$4,$5,$6,$7) on conflict(owner,url) do update
+        set latest_url=$4,student_group=$5,watching=$6,deadline=$7,manual=false returning id, deadline, watching)
         delete from moru.notifications n using saved s where n.subscription=s.id and not n.seen
           and n.event_key like 'due:%' and (not s.watching or s.deadline is null or split_part(n.event_key,':',2) <> s.deadline::text)`,
-        [owner, doc.url, doc.title, source.url, group, watching, deadline || deadlineOf(source, group) || null, !!deadline])
+        [owner, doc.url, doc.title, source.url, group, watching, deadlineOf(source, group) || null])
     } else if (action === 'remove' && Number.isSafeInteger(id)) {
       await db.query('delete from moru.subscriptions where owner=$1 and id=$2', [owner,id])
     } else if (action === 'read' && (id === undefined || Number.isSafeInteger(id))) {

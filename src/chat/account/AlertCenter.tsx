@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react'
 import { useAuiState } from '@assistant-ui/react'
 import { Bell, BellRing, Bookmark, CalendarDays, Check, LoaderCircle, ChevronLeft, CirclePlay, LogOut, PanelLeftClose, PanelLeftOpen, UserRound, X } from 'lucide-react'
-import { policyVersion, daysLeft, type Dashboard, type Group, type Subscription } from './alerts.ts'
+import { policyVersion, daysLeft, groups, type Dashboard, type Group, type Subscription } from './alerts.ts'
 import type { Source } from '../types.ts'
 import { Button } from '@/components/ui/button'
 import { ChatHistory } from '../history/ChatHistory.tsx'
@@ -16,7 +16,8 @@ import { GoogleIcon } from './SocialLogin.tsx'
 import './alerts.css'
 import '../mobile.css'
 
-type Target = Pick<Source, 'url' | 'title'> & { group: Group }
+type Target = Pick<Source, 'url' | 'title' | 'dates'> & { group: Group; subscribe?: boolean }
+type Preferences = {group: Group; watching: boolean}
 type AccountChange = {action:string; [field: string]:unknown}
 type Panel = 'withdraw' | 'login' | 'profile' | 'inbox'
 const empty: Dashboard = { subscriptions: [], alerts: [], recommendations: [] }
@@ -44,7 +45,7 @@ async function request(token: string, body?: AccountChange): Promise<Dashboard> 
     throw new AccountError('학교 정보를 저장하지 못했어요. 캠퍼스와 입력한 내용을 확인해 주세요.')
   }
   if (result.status === 400 && body?.action==='save') {
-    throw new AccountError('공지를 저장하지 못했어요. 공지 원문과 마감일을 확인해 주세요.')
+    throw new AccountError('공지를 저장하지 못했어요. 공지를 다시 검색해 주세요.')
   }
   if (result.status === 429) throw new AccountError('요청이 많아요. 1분 뒤 다시 시도해 주세요.')
   if (!result.ok) throw new AccountError(body ? '변경 사항을 저장하지 못했어요. 다시 시도해 주세요.' : '알림을 불러오지 못했어요. 잠시 뒤 다시 시도해 주세요.')
@@ -134,7 +135,7 @@ export function WatchNotice({source, group}: {source: Source; group: Group}) {
   if (!ctx || ctx.reconnect || !source.board?.endsWith('공지')) return null
   const saved = (ctx.demo ?? ctx.data).subscriptions.find(x => x.url === source.url)
   const Icon = saved ? saved.watching ? BellRing : Bookmark : Bell
-  return <button className="moru-watch" onClick={() => ctx.open({url:source.url, title:source.title, group})}>
+  return <button className="moru-watch" onClick={() => ctx.open({url:source.url, title:source.title, dates:source.dates, group, subscribe:!saved})}>
     <Icon size={15} aria-hidden="true" />{saved ? saved.watching ? '알림 받는 중' : '저장한 공지' : '변경되면 알려줘'}
   </button>
 }
@@ -375,17 +376,43 @@ export function AlertCenter({ children }: {children: ReactNode}) {
     setTip(error ? '탈퇴가 완료됐어요. 새로고침해 로그인 상태를 확인해 주세요.' : '회원 탈퇴가 완료됐어요.')
   })
 
+  function saveNotice(notice: Target, values: Preferences) {
+    const done = () => {
+      setTarget(undefined)
+      setTab('saved')
+      setJustSaved(notice.url)
+      setTip(demo ? '이 화면에 공지를 저장했어요.' : values.watching ? '공지를 저장했어요. 변경 소식은 ‘내 알림’에서 볼 수 있어요.' : '알림 없이 공지만 저장했어요.')
+    }
+    if (demo) { demo.save(notice, values); done() }
+    else void update({action:'save',url:notice.url,...values},done)
+  }
+
+  // 비회원이 선택한 공지도 로그인과 최초 프로필 저장이 끝나면 한 번만 구독한다.
+  const started = useRef<Target | undefined>(undefined)
+  const subscribe = useEffectEvent((notice: Target) => {
+    if (saved) {
+      setTarget(undefined)
+      setTab('saved')
+      return
+    }
+    saveNotice(notice, {group:notice.group || user?.group || '', watching:true})
+  })
+  useEffect(() => {
+    if (!target?.subscribe || started.current === target || busy || (!inDemo && (!user?.configured || loadError))) return
+    started.current = target
+    subscribe(target)
+  }, [target, busy, inDemo, user?.configured, loadError])
+
   const mobileInbox = sheet.mobile && user && panel === 'inbox' && !profile && !target
   const preview = demo?.subscriptions.find(sub => sub.watching)
   const savedList = <>
     {!mobileInbox && <h3>저장한 공지와 마감일</h3>}
     {!savedItems.length && <InboxEmpty mobile={!!mobileInbox} tab="saved">채팅 답변에서 ‘변경되면 알려줘’를 누르면 공지를 저장할 수 있어요.</InboxEmpty>}
     {savedItems.map(sub => {
-      const left = daysLeft(sub.deadline)
       return <button key={sub.id} className="moru-item" data-saved={sub.url === justSaved || undefined} onClick={()=>open({...sub,group:sub.groupName})}>
         <span className="moru-fresh">{sub.url === justSaved && <Check className="moru-done" size={15} aria-hidden />}{sub.watching ? '알림 켜짐':'알림 꺼짐'}{sub.groupName && ' · '+sub.groupName}</span>
         <strong>{sub.title}</strong>
-        {sub.deadline && <small><CalendarDays size={14}/>{sub.deadline} · {left===0?'오늘 마감':left<0?'마감됨':'D-'+left}{sub.manual?' · 직접 지정':''}</small>}
+        <SavedDeadline sub={sub}/>
       </button>
     })}
     {!demo && !!savedItems.length && <p className="moru-muted">마감 시각과 신청 조건은 학교 원문을 확인하세요.</p>}
@@ -407,7 +434,7 @@ export function AlertCenter({ children }: {children: ReactNode}) {
       onClick={e => { if (e.target === e.currentTarget) sheet.dismiss(e.detail) }}>
       <div className="moru-panel-content">
         <div className="moru-head" {...sheet.handle}>
-          {(demo || user?.configured) && target &&
+          {(demo || user?.configured) && target && !busy &&
             <button aria-label="내 알림으로" onClick={() => open()}><ChevronLeft size={20}/></button>}
           <h2 id="moru-heading">{title}</h2>
           {demo && <span className="moru-demo-tag">심사용 체험</span>}
@@ -450,23 +477,17 @@ export function AlertCenter({ children }: {children: ReactNode}) {
             {busy ? '탈퇴 처리 중…' : '모루 계정 영구 삭제'}
           </Button>
         </div> : user && profile ? <SchoolProfile operator={data.operator}
-          submitLabel={user.configured ? '변경 사항 저장' : target ? '저장하고 알림 설정하기' : '저장하고 내 알림 보기'}
+          submitLabel={user.configured ? '변경 사항 저장' : target ? '저장하고 알림 받기' : '저장하고 내 알림 보기'}
           withdraw={()=>open(undefined,'withdraw')} user={user} busy={busy} error={error} signOut={signOut} save={values =>
           update({action:'profile',...values,policyVersion}, () => {
             setPanel('inbox')
             if (user.configured) dialog.current?.close()
           })} />
+        : target?.subscribe ? error
+          ? <Button onClick={()=>open({...target})}>다시 시도</Button>
+          : !loadError && <p role="status" className="moru-row"><LoaderCircle size={16} className="animate-spin" aria-hidden/>공지를 저장하고 있어요.</p>
         : target ? <SubscriptionForm key={target.url} target={target} saved={saved} busy={busy} group={user?.group ?? ''} demo={inDemo}
-          save={values => {
-            const done = () => {
-              setTarget(undefined)
-              setTab('saved')
-              setJustSaved(target.url)
-              setTip(demo ? '이 화면에 공지를 저장했어요.' : values.watching?'공지를 저장했어요. 변경 소식은 ‘내 알림’에서 볼 수 있어요.':'알림 없이 공지만 저장했어요.')
-            }
-            if (demo) { demo.save(target,values); done() }
-            else void update({action:'save',url:target.url,...values},done)
-          }}
+          save={values => saveNotice(target,values)}
           remove={() => {
             const done = () => {setTarget(undefined);setTab('saved');setTip('저장한 공지와 관련 알림을 지웠어요.')}
             if (demo) { demo.remove(target.url); done() }
@@ -476,7 +497,7 @@ export function AlertCenter({ children }: {children: ReactNode}) {
           {preview && <div className="moru-demo-preview">
             <h3><BellRing size={16} aria-hidden/>알림 예시</h3>
             <strong>{preview.title}</strong>
-            <p>{preview.groupName ? preview.groupName + ' 관련 소식이 올라오면' : '이 공지가 바뀌면'} 여기에 알려드려요.</p>
+            <p>{preview.pending ? (preview.groupName ? preview.groupName + ' ' : '') + '신청 일정이 발표되면' : '이 공지가 바뀌면'} 여기에 알려드려요.</p>
             <a className="moru-link" href={preview.url} target="_blank" rel="noreferrer">공지 원문 보기</a>
           </div>}
           {savedList}
@@ -526,9 +547,31 @@ export function AlertCenter({ children }: {children: ReactNode}) {
   </Center.Provider>
 }
 
+function SavedDeadline({sub}: {sub: Subscription}) {
+  if (sub.deadline) {
+    const left = daysLeft(sub.deadline)
+    return <small><CalendarDays size={14}/>신청 마감 {sub.deadline} · {left===0?'오늘 마감':left<0?'마감됨':'D-'+left}</small>
+  }
+  if (sub.pending) return <small>신청 일정은 추후 공지</small>
+  if (!sub.groupName && sub.dates) {
+    const periods = new Map<string, string[]>()
+    for (const group of groups) {
+      const day = sub.dates[group]
+      if (day === undefined || day === '') continue
+      const label = day ? day + ' 마감' : '추후 공지'
+      periods.set(label, [...(periods.get(label) ?? []), group])
+    }
+    if (periods.size) return <>
+      {[...periods].map(([label, names]) => <small key={label}>{names.join('·')} {label}</small>)}
+      {sub.watching && <small>재학 상태를 선택하면 내 일정에 맞춰 알려드려요.</small>}
+    </>
+  }
+  return <small>{sub.watching ? '마감일 미확인 · 공지 변경만 알림' : '마감일 미확인'}</small>
+}
+
 function SubscriptionForm({target, saved, group, busy, demo, save, remove}: {
   target: Target; saved?: Subscription; group: Group; busy: boolean; demo: boolean
-  save: (values:{group:Group;watching:boolean;deadline:string})=>void; remove:()=>void
+  save: (values:Preferences)=>void; remove:()=>void
 }) {
   const [confirm,setConfirm] = useState(false)
   const [watching,setWatching] = useState(saved?.watching ?? true)
@@ -536,14 +579,13 @@ function SubscriptionForm({target, saved, group, busy, demo, save, remove}: {
     e.preventDefault()
     setConfirm(false)
     const fields = new FormData(e.currentTarget)
-    save({group:fields.get('group') as Group, watching, deadline:String(fields.get('deadline') ?? '')})
+    save({group:fields.get('group') as Group, watching})
   }}>
     <p className="moru-selected">{target.title}</p>
     {saved && <a href={saved.latestUrl} className="moru-link" target="_blank" rel="noreferrer">최근 공지 원문 보기</a>}
     <label className="moru-choice"><input type="checkbox" checked={watching} onChange={e=>setWatching(e.target.checked)}/>공지 변경과 관련 소식 받기</label>
     <Groups label="나의 재학 상태 (선택)" value={saved?.groupName ?? (target.group || group)}/>
-    <label>신청 마감일 (선택)<input type="date" name="deadline" aria-describedby="moru-deadline-help" defaultValue={saved?.manual?saved.deadline:''}/></label>
-    <p id="moru-deadline-help" className="moru-muted">{demo ? '체험 중에는 직접 입력한 마감일만 표시해요. 실제 알림은 오지 않아요.' : '비워 두면 공지에 나온 마감일을 사용해요. 마감일이 없어도 저장할 수 있어요.'}</p>
+    <p className="moru-muted">재학 상태에 맞는 신청 마감일이 공지에 있으면 모루가 찾아서 표시해요.</p>
     <Button type="submit" disabled={busy} aria-busy={busy && !confirm}>
       {busy && !confirm ? <LoaderCircle size={16} className="animate-spin" aria-hidden /> : <Bookmark size={16} aria-hidden />}
       {watching ? demo ? '저장하고 알림 미리보기' : '저장하고 알림 받기' : '알림 없이 저장'}</Button>
